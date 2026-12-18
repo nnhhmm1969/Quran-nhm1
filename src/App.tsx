@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { getCorpusManifest, isCorpusPdf, BAYAN_FORUM_URL } from './utils/bayanCorpus';
+import { useEffect, useMemo, useState } from 'react';
 import { Menu, Settings, Bell, X, BookOpen, Search, NotebookPen, BookMarked, Volume2 } from 'lucide-react';
 import type {
   AppSettings,
@@ -66,8 +67,11 @@ export default function App() {
   const [reciters, setReciters] = useState<ReciterConfig[]>(() => loadReciters());
   const [bayanItems, setBayanItems] = useState<BayanItem[]>(() => loadLocalBayan());
   const [bayanPdfs, setBayanPdfs] = useState<BayanPdfSummary[]>([]);
+  const [bundledPdfs,setBundledPdfs]=useState<BayanPdfSummary[]>([]);
+  useEffect(()=>{getCorpusManifest().then(setBundledPdfs).catch(()=>{});},[]);
+  const allBayanPdfs=useMemo(()=>[...bundledPdfs,...bayanPdfs.filter(p=>!bundledPdfs.some(b=>b.id===p.id))],[bundledPdfs,bayanPdfs]);
   const [bayanForumConfig, setBayanForumConfig] = useState<BayanForumConfig>({
-    forumUrl: '',
+    forumUrl: BAYAN_FORUM_URL,
     forumTitle: 'موسوعة البيان — رابط مشاركاتي في المنتدى',
     forumEnabled: false,
   });
@@ -429,6 +433,7 @@ export default function App() {
   };
 
   const handleToggleFixedPdf = async (id: string, isFixedBase: boolean) => {
+    if(isCorpusPdf(id)) return;
     const res = await bayanAdminFetch(`/api/bayan/pdfs/${id}/fixed`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -442,6 +447,7 @@ export default function App() {
   };
 
   const handleDeletePdf = async (id: string) => {
+    if(isCorpusPdf(id)) return;
     const res = await bayanAdminFetch(`/api/bayan/pdfs/${id}`, { method: 'DELETE' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -604,7 +610,7 @@ export default function App() {
               markers={markers}
               onToggleMarker={handleToggleMarker}
               bayanItems={bayanItems}
-              bayanPdfCount={bayanPdfs.length}
+              bayanPdfCount={allBayanPdfs.length}
               reciters={reciters}
               onOpenNoteModal={(loc, verseText) =>
                 setNoteModalState({
@@ -628,7 +634,7 @@ export default function App() {
           {activeSection === 'bayan' && (
             <BayanView
               items={bayanItems}
-              pdfs={bayanPdfs}
+              pdfs={allBayanPdfs}
               forumConfig={bayanForumConfig}
               focusedLocation={bayanFocusLocation}
               focusedPdfTarget={focusedPdfTarget}
@@ -680,9 +686,9 @@ export default function App() {
           {activeSection === 'ai' && (
             <AiAssistantView
               quranLoaded={quranStatus === 'valid'}
-              fixedPdfCount={bayanPdfs.filter((p) => p.isFixedBase).length}
-              addedPdfCount={bayanPdfs.filter((p) => !p.isFixedBase).length}
-              totalIndexedPages={bayanPdfs.reduce((sum, p) => sum + p.totalPages, 0)}
+              fixedPdfCount={allBayanPdfs.filter((p) => p.isFixedBase).length}
+              addedPdfCount={allBayanPdfs.filter((p) => !p.isFixedBase).length}
+              totalIndexedPages={allBayanPdfs.reduce((sum, p) => sum + p.totalPages, 0)}
               notes={notes}
               onGoToVerse={(s, a) => navigateToMushaf(s, a)}
               onOpenPdfPage={openPdfPageInBayan}
@@ -691,6 +697,7 @@ export default function App() {
 
           {activeSection === 'search' && (
             <SmartSearchView
+              onOpenPdfPage={openPdfPageInBayan}
               quranLoaded={quranStatus === 'valid'}
               verses={verses}
               onGoToVerse={(s, a) => navigateToMushaf(s, a)}

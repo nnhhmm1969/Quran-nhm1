@@ -1,0 +1,107 @@
+import type { BayanPdfSummary, MatchedBayanQuote, PdfCitationRef } from '../types';
+import { normalizeArabicLoose } from './bayanMatcher';
+import { parseVerseQueryReference } from './arabicText';
+import { SURAH_METADATA } from '../data/mushafMetadata';
+
+export const BAYAN_FORUM_URL = 'https://nasser-alyamani.org/forumdisplay.php?f=33';
+export const BAYAN_CACHE = 'bayan-corpus-2005-2026-v1';
+const BASE = '/bayan-data/';
+type CorpusDoc = BayanPdfSummary & {year:number;bytes:number;indexBytes:number};
+export type CorpusPage = {t:string;r:string[];u:string[]};
+type VerseLinks = Record<string,[number,number][]>;
+export type CorpusHit = PdfCitationRef & {score:number;refs:string[];sourceUrl?:string};
+const yearOf = (id:string) => /^bayan-(20\d\d)$/.exec(id)?.[1];
+export const isCorpusPdf = (id:string) => !!yearOf(id);
+export const corpusPdfUrl = (id:string, page=1) => BASE+'bayanat_for_'+yearOf(id)+'.pdf#page='+page;
+
+async function cachedFetch(path:string, forceCache=true):Promise<Response>{
+  const url=BASE+path;
+  const cache=typeof caches!=='undefined' ? await caches.open(BAYAN_CACHE).catch(()=>null) : null;
+  const prior=await cache?.match(url);
+  if(prior) return prior;
+  const res=await fetch(url);
+  if(!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error('ملفات البيان غير متاحة. اتصل بالإنترنت لتحميلها أولًا.');
+  if(forceCache && cache) await cache.put(url,res.clone()).catch(()=>{});
+  return res;
+}
+async function compressed<T>(name:string):Promise<T>{
+ const res=await cachedFetch(name);
+ // Files end in .gz but some hosts transparently decompress HTTP encodings.
+ const bytes=new Uint8Array(await res.arrayBuffer());
+ const plain=bytes[0]===31 && bytes[1]===139 ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(bytes);
+ return JSON.parse(plain) as T;
+}
+let manifestPromise:Promise<CorpusDoc[]>|undefined;
+export function getCorpusManifest(){
+ return manifestPromise ??= cachedFetch('manifest.json').then(r=>r.json()).then((x:unknown)=>Array.isArray(x)?x as CorpusDoc[]:[]).catch(e=>{manifestPromise=undefined;throw e});
+}
+let liens:Promise<VerseLinks>|undefined;
+export function getVerseLinks(){return liens??=compressed<VerseLinks>('verse-links.json.gz').catch(e=>{liens=undefined;throw e})}
+const memory=new Map<number,Promise<CorpusPage[]>>();
+export function getCorpusPages(year:number) {
+ let pending=memory.get(year);
+ if(!pending){
+  pending=compressed<CorpusPage[]>(year+'.json.gz').catch(e=>{memory.delete(year);throw e});
+  memory.set(year,pending);
+  if(memory.size>2) memory.delete(memory.keys().next().value!);
+ }
+ return pending;
+}
+export async function corpusPage(id:string,page:number,query=''){
+ const year=Number(yearOf(id));
+ const pages=await getCorpusPages(year);
+ const needle=normalizeArabicLoose(query);
+ return {page:{text:pages[page-1]?.t??''},matchingPages:needle?pages.flatMap((p,i)=>normalizeArabicLoose(p.t).includes(needle)?[i+1]:[]):null};
+}
+const stop=new Set('ما من في علي الي عن هل كيف اريد اريدني بين لي هذا هذه ذلك هو هي ان الله قال آيه ايه سوره سورة بيان البيان القرآني القران القرآن حق الحق موضوع اذكر اشرح'.split(' ').map(normalizeArabicLoose));
+function terms(q:string){return [...new Set(normalizeArabicLoose(q).split(' ').filter(t=>t.length>2&&!stop.has(t)))];}
+function excerpt(text:string,needles:string[]){
+ const words=text.replace(/\s+/g,' ').split(' ');
+ let at=words.findIndex(w=>needles.some(t=>normalizeArabicLoose(w).includes(t)));
+ if(at<0)at=0;
+ return (at>15?'… ':'')+words.slice(Math.max(0,at-15),at+55).join(' ')+' …';
+}
+export async function searchCorpus(query:string,mode:'literal'|'smart'='smart',limit=40,onProgress?:(complete:number,total:number)=>void):Promise<CorpusHit[]>{
+ const docs=await getCorpusManifest();const needle=normalizeArabicLoose(query);const tokens=terms(query);
+ if(!needle)return [];
+ const refs=parseVerseQueryReference(query,SURAH_METADATA);
+ // Exact verse references use the conservative precomputed quote index.
+ if(refs?.ayah){const key=String(refs.surah)+':'+String(refs.ayah);return (await quotesForCorpusVerse(key,limit)).map(q=>({pdfId:q.pdfId!,title:q.title,pageNumber:q.pageNumber!,excerpt:q.quoteText,score:q.relevanceScore,refs:[key],sourceUrl:q.sourceUrl}));}
+ const hits:CorpusHit[]=[];
+ for(let k=0;k<docs.length;k++){
+  const doc=docs[k]; const pages=await getCorpusPages(doc.year);
+  pages.forEach((p,i)=>{
+   const n=normalizeArabicLoose(p.t);const exact=n.includes(needle);
+   const matched=tokens.filter(t=>n.includes(t)).length;
+   if(mode==='literal'?!exact:!exact&&(!tokens.length||matched<Math.max(1,Math.ceil(tokens.length*.6))))return;
+   const score=(exact?100:0)+matched*10+(matched===tokens.length?10:0);
+   hits.push({pdfId:doc.id,title:doc.title,pageNumber:i+1,excerpt:excerpt(p.t,tokens.length?tokens:[needle]),score,refs:p.r,sourceUrl:p.u[0]});
+  });
+  hits.sort((a,b)=>b.score-a.score);hits.splice(limit);
+  onProgress?.(k+1,docs.length);
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ return hits;
+}
+export async function quotesForCorpusVerse(id:string,limit=30):Promise<MatchedBayanQuote[]>{
+ const refs=(await getVerseLinks())[id]??[];
+ const sources=refs.slice(0,limit);
+ const result=await Promise.all(sources.map(async ([year,page],i)=>{
+  const record=(await getCorpusPages(year))[page-1];
+  return {id:'corpus-'+year+'-'+page,rank:i+1,sourceType:'pdf' as const,pdfId:'bayan-'+year,title:'سلسلة بيانات عام '+year,pageNumber:page,quoteText:record?.t??'',snippet:(record?.t??'').slice(0,250),relevanceScore:100,sourceUrl:record?.u[0]};
+ }));
+ return result;
+}
+export async function corpusVerseIds(surah:number){
+ const links=await getVerseLinks();return Object.keys(links).filter(k=>k.startsWith(surah+':'));
+}
+export async function downloadCorpus(includePdfs:boolean,onProgress:(done:number,total:number)=>void){
+ const docs=await getCorpusManifest();if(typeof caches==='undefined')throw new Error('المتصفح لا يدعم التخزين المحلي.');
+ const cache=await caches.open(BAYAN_CACHE);
+ const names=['manifest.json','verse-links.json.gz',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?docs.map(d=>d.fileName):[])];
+ for(let i=0;i<names.length;i++){
+  await cachedFetch(names[i]);
+  if(!(await cache.match(BASE+names[i])))throw new Error('تعذر حفظ كل الملفات. تأكد من مساحة التخزين.');
+  onProgress(i+1,names.length);
+ }
+}

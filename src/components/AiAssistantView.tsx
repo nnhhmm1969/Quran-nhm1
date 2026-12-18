@@ -1,3 +1,4 @@
+import { searchCorpus } from '../utils/bayanCorpus';
 import { useState } from 'react';
 import {
   Sparkles,
@@ -82,6 +83,11 @@ export function AiAssistantView({
     setLoading(true);
 
     try {
+      // Use source-grounded local retrieval even without a connection.
+      const localHits=await searchCorpus(trimmed,'smart',6).catch(()=>null);
+      if(localHits!==null){
+        setMessages([...nextHistory,{id:'m_'+Date.now(),role:'model',text:localHits.length?'هذه أقرب المقاطع من ملفات البيان وفق البحث المحلي، وليست إجابة مولّدة.':'لم أعثر على مقطع مطابق في الفهرس المحلي.',pdfCitations:localHits}]);return;
+      }
       const notesContext = includeNotesFlag
         ? notes.map((n) => ({
             kind: n.kind,

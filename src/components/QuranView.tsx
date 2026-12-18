@@ -1,3 +1,4 @@
+import { corpusVerseIds, quotesForCorpusVerse } from '../utils/bayanCorpus';
 import { PAGE_STARTS, pageForIndex } from '../data/pageStarts';
 import { loadLocalAudio, saveLocalAudio, loadLocalJson, saveLocalJson } from '../utils/offlineStore';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -244,11 +245,12 @@ export function QuranView({
     const localSet = getVerseIdsWithBayanInSurah(surahVerses, [], bayanItems);
     setVerseIdsWithBayan(localSet);
 
+    corpusVerseIds(currentSurah).then(ids=>{if(!cancelled)setVerseIdsWithBayan(prev=>new Set([...prev,...ids]));}).catch(()=>{});
     fetch(`/api/bayan/surah/${currentSurah}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data && Array.isArray(data.verseIds)) {
-          setVerseIdsWithBayan(new Set(data.verseIds as string[]));
+          setVerseIdsWithBayan(prev=>new Set([...prev,...data.verseIds as string[]]));
         }
       })
       .catch(() => {
@@ -272,11 +274,12 @@ export function QuranView({
     setLoadingContextQuotes(true);
     setContextBayanQuotes(findQuotesForVerse(v, [], bayanItems));
 
+    quotesForCorpusVerse(v.id).then(quotes=>{if(!cancelled)setContextBayanQuotes(prev=>[...quotes,...prev.filter(q=>!quotes.some(c=>c.id===q.id))]);}).catch(()=>{});
     fetch(`/api/bayan/verse/${v.surah}/${v.ayah}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data && Array.isArray(data.quotes)) {
-          setContextBayanQuotes(data.quotes as MatchedBayanQuote[]);
+          setContextBayanQuotes(prev=>[...prev,...(data.quotes as MatchedBayanQuote[]).filter(q=>!prev.some(c=>c.id===q.id))]);
         }
       })
       .catch(() => {

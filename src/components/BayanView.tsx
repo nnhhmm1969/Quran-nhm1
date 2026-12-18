@@ -1,3 +1,5 @@
+import { corpusPage, isCorpusPdf, corpusPdfUrl } from '../utils/bayanCorpus';
+import { BayanCorpusSearch } from './BayanCorpusSearch';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
@@ -113,14 +115,16 @@ export function BayanView({
       setSelectedPdfId(focusedPdfTarget.pdfId);
       setCurrentPageNum(focusedPdfTarget.pageNumber);
       setPageJumpInput(String(focusedPdfTarget.pageNumber));
-      return;
     }
+  }, [pdfs, focusedPdfTarget]);
+
+  useEffect(() => {
     if ((!selectedPdfId || !pdfs.some((p) => p.id === selectedPdfId)) && pdfs.length > 0) {
       setSelectedPdfId(pdfs[0].id);
       setCurrentPageNum(1);
       setPageJumpInput('1');
     }
-  }, [pdfs, focusedPdfTarget, selectedPdfId]);
+  }, [pdfs, selectedPdfId]);
 
   const activePdf = useMemo(
     () => pdfs.find((p) => p.id === selectedPdfId) ?? pdfs[0] ?? null,
@@ -142,8 +146,7 @@ export function BayanView({
       params.set('q', pdfPageSearch.trim());
     }
 
-    fetch(`/api/bayan/pdfs/${activePdf.id}/pages?${params.toString()}`)
-      .then((res) => (res.ok ? res.json() : null))
+    (isCorpusPdf(activePdf.id) ? corpusPage(activePdf.id,currentPageNum,pdfPageSearch) : fetch(`/api/bayan/pdfs/${activePdf.id}/pages?${params.toString()}`).then((res) => (res.ok ? res.json() : null)))
       .then((data) => {
         if (cancelled || !data) return;
         setPageContentText(data.page?.text ?? '');
@@ -288,6 +291,8 @@ export function BayanView({
 
   return (
     <section aria-label="البيان" className="space-y-5">
+      <BayanCorpusSearch onOpenPdfPage={(id,page)=>{setSelectedPdfId(id);setCurrentPageNum(page);setPageJumpInput(String(page));setPdfPageSearch('');}} onGoToVerse={(s,a)=>onGoToMushaf(s,a)} canDownload />
+
       {/* Header Banner */}
       <div className="rounded-2xl bg-[#FAF3E1] dark:bg-[#132427] border-2 border-[#C8A24E]/80 p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -393,7 +398,7 @@ export function BayanView({
                     </div>
                   </button>
 
-                  <button
+                  {!isCorpusPdf(doc.id) && <button
                     type="button"
                     onClick={() => onToggleFixedPdf(doc.id, false)}
                     title="نقل إلى المصادر المضافة لفك التثبيت"
@@ -401,7 +406,7 @@ export function BayanView({
                     className="w-8 h-8 rounded-lg flex items-center justify-center text-[#5A6B6D] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
                   >
                     <Unlock className="w-3.5 h-3.5" />
-                  </button>
+                  </button>}
                 </div>
               );
             })}
@@ -596,6 +601,7 @@ export function BayanView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {isCorpusPdf(activePdf.id) && <a href={corpusPdfUrl(activePdf.id,currentPageNum)} target="_blank" rel="noreferrer" className="noon-action text-xs">فتح صفحة PDF الأصلية</a>}
               {/* Search within pages */}
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[#5A6B6D] absolute right-2.5 top-1/2 -translate-y-1/2" />

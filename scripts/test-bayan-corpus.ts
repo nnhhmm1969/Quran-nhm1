@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { getCorpusManifest, getVerseLinks, searchCorpus, corpusPage, quotesForCorpusVerse } from '../src/utils/bayanCorpus';
+globalThis.fetch=async (path)=>new Response(await fs.readFile('public'+String(path)),{status:200});
+const docs=await getCorpusManifest();
+assert.equal(docs.length,22);
+assert.equal(docs.reduce((n,d)=>n+d.totalPages,0),11091);
+const links=await getVerseLinks();
+assert.equal(Object.keys(links).length,3523);
+const page=await corpusPage('bayan-2005',3);
+assert.ok(page.page.text.includes('القرآن'));
+const q=await quotesForCorpusVerse('77:50');
+assert.ok(q.some(x=>x.pdfId==='bayan-2005'&&x.pageNumber===3));
+const exact=await searchCorpus('الصبر','literal',5);
+assert.ok(exact.length);
+const smart=await searchCorpus('ما بيان موضوع الشفاعة','smart',5);
+assert.ok(smart.length);
+console.log('Corpus: 22 PDFs, 11091 pages, 3523 verse IDs; exact search and smart search pass.');

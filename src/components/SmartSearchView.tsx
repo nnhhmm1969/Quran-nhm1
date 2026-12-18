@@ -1,3 +1,4 @@
+import { BayanCorpusSearch } from './BayanCorpusSearch';
 import { useState } from 'react';
 import { Search, Sparkles, BookOpen, AlertCircle } from 'lucide-react';
 import type { QuranVerse } from '../utils/quranParser';
@@ -9,12 +10,14 @@ interface SmartSearchViewProps {
   quranLoaded: boolean;
   verses: QuranVerse[];
   onGoToVerse: (surah: number, ayah: number) => void;
+  onOpenPdfPage: (id:string,page:number)=>void;
 }
 
 export function SmartSearchView({
   quranLoaded,
   verses,
   onGoToVerse,
+  onOpenPdfPage,
 }: SmartSearchViewProps) {
   const [query, setQuery] = useState('');
   const [exactResults, setExactResults] = useState<SearchMatchItem[]>([]);
@@ -79,6 +82,8 @@ export function SmartSearchView({
 
   return (
     <section aria-label="البحث الذكي" className="space-y-5">
+      <BayanCorpusSearch onOpenPdfPage={onOpenPdfPage} onGoToVerse={onGoToVerse} />
+
       <div className="rounded-2xl bg-[#FAF3E1] dark:bg-[#132427] border-2 border-[#C8A24E]/80 p-5 space-y-4">
         <div>
           <h2 className="font-display-ar font-bold text-2xl flex items-center gap-2.5">
