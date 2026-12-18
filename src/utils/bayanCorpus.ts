@@ -98,7 +98,7 @@ export async function corpusVerseIds(surah:number){
 export async function downloadCorpus(includePdfs:boolean,onProgress:(done:number,total:number)=>void){
  const docs=await getCorpusManifest();if(typeof caches==='undefined')throw new Error('المتصفح لا يدعم التخزين المحلي.');
  const cache=await caches.open(BAYAN_CACHE);
- const names=['manifest.json','verse-links.json.gz','verse-statements.json.gz',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?docs.map(d=>d.fileName):[])];
+ const names=['manifest.json','verse-links.json.gz','verse-statements-v2.json.gz',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?docs.map(d=>d.fileName):[])];
  for(let i=0;i<names.length;i++){
   await cachedFetch(names[i]);
   if(!(await cache.match(BASE+names[i])))throw new Error('تعذر حفظ كل الملفات. تأكد من مساحة التخزين.');
@@ -106,23 +106,25 @@ export async function downloadCorpus(includePdfs:boolean,onProgress:(done:number
  }
 }
 
-// A compact statement-level index groups all matching pages by original printed source.
-type IndexedBayanSource = {y:number;t:string;u:string};
-type StatementIndex = {sources:IndexedBayanSource[];verses:Record<string,number[][]>};
-export type VerseStatement = {year:number;title:string;sourceUrl:string;pages:number[]};
+// Ranked statement index groups all original pages and keeps the precise matching pages.
+type IndexedBayanSource = {y:number;t:string;u:string;p?:number[]};
+type StatementIndex = {version?:number;sources:IndexedBayanSource[];verses:Record<string,number[][]>};
+export type VerseStatement = {year:number;title:string;sourceUrl:string;pages:number[];allPages:number[];occurrences:number};
 let statementIndex:Promise<StatementIndex>|undefined;
 async function getStatementIndex(){
- return statementIndex??=compressed<StatementIndex>('verse-statements.json.gz').catch(e=>{statementIndex=undefined;throw e});
+ return statementIndex??=compressed<StatementIndex>('verse-statements-v2.json.gz').catch(()=>compressed<StatementIndex>('verse-statements.json.gz')).catch(e=>{statementIndex=undefined;throw e});
 }
-export async function getVerseStatements(id:string):Promise<{items:VerseStatement[];grouped:boolean}>{
+export async function getVerseStatements(id:string):Promise<{items:VerseStatement[];grouped:boolean;ranked:boolean}>{
  try{
   const idx=await getStatementIndex();
-  return {grouped:true,items:(idx.verses[id]??[]).map(([source,...pages])=>{
-   const s=idx.sources[source];return {year:s.y,title:s.t,sourceUrl:s.u,pages};
-  })};
+  const items=(idx.verses[id]??[]).map(([source,...rest])=>{
+   const s=idx.sources[source];const pages=idx.version===2?rest.slice(1):rest;const occurrences=idx.version===2?rest[0]:pages.length;
+   return {year:s.y,title:s.t,sourceUrl:s.u,pages,allPages:s.p??pages,occurrences};
+  });
+  if(idx.version!==2)items.sort((a,b)=>b.pages.length-a.pages.length);
+  return {grouped:true,ranked:idx.version===2,items};
  }catch{
-  // Older offline installations still have the original verse/page index.
   const refs=(await getVerseLinks())[id]??[];
-  return {grouped:false,items:refs.map(([year,page])=>({year,title:'سلسلة بيانات عام '+year,sourceUrl:'',pages:[page]}))};
+  return {grouped:false,ranked:false,items:refs.map(([year,page])=>({year,title:'سلسلة بيانات عام '+year,sourceUrl:'',pages:[page],allPages:[page],occurrences:1}))};
  }
 }
