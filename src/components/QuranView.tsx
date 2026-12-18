@@ -1,6 +1,7 @@
 import { ReadingSizeControl } from './ReadingSizeControl';
 import { corpusVerseIds } from '../utils/bayanCorpus';
 import { BayanVerseList } from './BayanVerseList';
+import {createScopeMatcher,compareScopeMatches} from '../utils/bayanScopeRank';
 import { PAGE_STARTS, pageForIndex } from '../data/pageStarts';
 import { loadLocalAudio, saveLocalAudio, loadLocalJson, saveLocalJson } from '../utils/offlineStore';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -756,6 +757,16 @@ export function QuranView({
   };
 
 
+  const selectedBayanQuery=contextMenu?{
+    text:scopeChoice==='surah'?verses.filter(v=>v.surah===contextMenu.verse.surah).map(v=>v.text).join(' '):scopeChoice==='letter'?contextMenu.letterText??'':scopeChoice==='word'?contextMenu.range?.text??contextMenu.wordText??contextMenu.verse.text:contextMenu.verse.text,
+    label:scopeChoice==='surah'?'سورة '+getSurahMeta(contextMenu.verse.surah)?.name:scopeChoice==='letter'?'الحرف المحدد':scopeChoice==='word'?(contextMenu.range?'النص المحدد':'الكلمة المحددة'):'الآية المحددة',
+    reference:scopeChoice==='surah'?'سورة '+getSurahMeta(contextMenu.verse.surah)?.name:undefined,
+    letter:scopeChoice==='letter',legacyVerseId:scopeChoice==='ayah'?contextMenu.verse.id:undefined
+  }:null;
+  const relatedAdditional=selectedBayanQuery&&bayanPopoverOpen?(()=>{
+    const matcher=createScopeMatcher(selectedBayanQuery.text,selectedBayanQuery.letter,selectedBayanQuery.reference);
+    return contextBayanQuotes.flatMap(q=>{const match=matcher.match([{text:q.title+' '+q.quoteText,page:q.pageNumber??1}]);return match?[{q,match}]:[]}).sort((a,b)=>compareScopeMatches(a.match,b.match)).map(x=>x.q);
+  })():[];
   return (
     <section aria-label="قراءة القرآن الكريم" className={fullPage ? "noon-full-page space-y-3" : "space-y-4"}>
       {/* Atomic Full Quran Replacement Drawer (Immutable per-ayah protection) */}
@@ -1177,11 +1188,7 @@ export function QuranView({
                 >
                   <span className="font-medium text-sm flex items-center gap-2">
                     <span>البيان</span>
-                    {contextBayanQuotes.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-[#135D66] text-white text-[11px] font-bold">
-                        {toArabicDigits(contextBayanQuotes.length)}
-                      </span>
-                    )}
+
                   </span>
                   <BookMarked className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
                 </button>
@@ -1274,7 +1281,7 @@ export function QuranView({
               >
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#C8A24E]/45">
                   <span className="text-xs font-bold text-[#135D66] dark:text-[#68C7D2]">
-                    جميع البيانات المرتبطة بالآية
+                    البيانات المرتبطة بالتحديد
                   </span>
                   <button
                     type="button"
@@ -1287,10 +1294,10 @@ export function QuranView({
                 </div>
 
                 <div className="overflow-y-auto min-h-0 space-y-2 flex-1">
-                  <BayanVerseList key={contextMenu.verse.id} verseId={contextMenu.verse.id} onOpenPdfPage={(id,page)=>{setContextMenu(null);setBayanPopoverOpen(false);onOpenPdfPage(id,page);}} />
+                  {selectedBayanQuery&&<BayanVerseList key={JSON.stringify(selectedBayanQuery)} query={selectedBayanQuery}/>}
                   {loadingContextQuotes && <p className="text-xs">جاري تحميل المواد الإضافية…</p>}
-                  {contextBayanQuotes.length>0 && <h4 className="font-semibold text-xs">مواد البيان المضافة</h4>}
-                  {contextBayanQuotes.map(q=><button type="button" key={q.id} onClick={()=>setActiveQuoteModal(q)} className="w-full text-right rounded-xl border border-[#C8A24E]/50 p-2 text-xs space-y-1">
+                  {relatedAdditional.length>0 && <h4 className="font-semibold text-xs">مواد البيان المضافة</h4>}
+                  {relatedAdditional.map(q=><button type="button" key={q.id} onClick={()=>setActiveQuoteModal(q)} className="w-full text-right rounded-xl border border-[#C8A24E]/50 p-2 text-xs space-y-1">
                     <span className="font-semibold block">{q.title}{q.pageNumber ? ' · ص '+toArabicDigits(q.pageNumber):''}</span>
                     <span className="line-clamp-2">{q.snippet}</span>
                   </button>)}

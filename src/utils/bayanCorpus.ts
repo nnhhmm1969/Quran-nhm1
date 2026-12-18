@@ -114,6 +114,7 @@ let statementIndex:Promise<StatementIndex>|undefined;
 async function getStatementIndex(){
  return statementIndex??=compressed<StatementIndex>('verse-statements-v2.json.gz').catch(()=>compressed<StatementIndex>('verse-statements.json.gz')).catch(e=>{statementIndex=undefined;throw e});
 }
+export async function getStatementSources(){return (await getStatementIndex()).sources;}
 export async function getVerseStatements(id:string):Promise<{items:VerseStatement[];grouped:boolean;ranked:boolean}>{
  try{
   const idx=await getStatementIndex();
