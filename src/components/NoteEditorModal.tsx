@@ -99,7 +99,10 @@ export function NoteEditorModal({
         juz: scope === 'juz' ? juz : getJuzForVerse(surah, ayah),
         wordText: scope === 'word' || scope === 'letter' ? wordText || undefined : undefined,
         letterText: scope === 'letter' ? letterText || undefined : undefined,
-        excerpt: verseText,
+        excerpt: (initialNote?.location??initialLocation).range?.text??verseText,
+        range: scope==='word'?(initialNote?.location??initialLocation).range:undefined,
+        wordIndex: scope==='word'||scope==='letter'?(initialNote?.location??initialLocation).wordIndex:undefined,
+        letterIndex: scope==='letter'?(initialNote?.location??initialLocation).letterIndex:undefined,
       };
 
       const kind: NoteItem['kind'] =

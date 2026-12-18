@@ -12,6 +12,7 @@ export interface TextLocationRef {
   letterIndex?: number;
   letterText?: string;
   excerpt?: string;
+  range?: {text:string;endSurah:number;endAyah:number;endWordIndex:number};
 }
 
 export interface BayanItem {
