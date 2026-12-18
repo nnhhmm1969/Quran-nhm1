@@ -1,88 +1,79 @@
-import { BookOpen } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, BookMarked, Search, Headphones, NotebookPen, Settings, List, Layers, Bookmark, Star, MessagesSquare, Sparkles, ArrowLeft, Home } from 'lucide-react';
+import type { SectionId, VerseMarkers } from '../types';
+import { QuranIndexDrawer } from './QuranIndexDrawer';
 
-interface HomeViewProps {
-  onStartReading: () => void;
+type Action = { label: string; icon: typeof Home; onClick: () => void; detail?: string };
+function ActionGrid({ actions }: { actions: Action[] }) {
+  return <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+    {actions.map(({label, icon: Icon, onClick, detail}) => (
+      <button key={label} type="button" onClick={onClick} className="flex min-h-[76px] items-center gap-2.5 text-right rounded-2xl border border-[#C8A24E]/60 bg-[#FBF6E8] dark:bg-[#142B2E] px-3 py-3 shadow-sm hover:border-[#135D66] active:scale-[0.98] transition-colors cursor-pointer">
+        <Icon className="w-6 h-6 text-[#135D66] dark:text-[#66C4CF] shrink-0" />
+        <span className="min-w-0"><span className="block font-display-ar font-bold text-base leading-tight">{label}</span>{detail && <span className="block text-xs opacity-75 mt-1">{detail}</span>}</span>
+      </button>
+    ))}
+  </div>;
 }
 
-export function HomeView({ onStartReading }: HomeViewProps) {
-  return (
-    <section
-      aria-label="الصفحة الرئيسية"
-      className="relative rounded-3xl overflow-hidden parchment-surface border-2 border-[#C8A24E]/80 shadow-md"
-    >
-      {/* Decorative Turquoise & Gold Corner Border Strips inspired by reference */}
-      <div className="h-3 w-full bg-gradient-to-l from-[#135D66] via-[#24818D] to-[#C8A24E]" />
+interface HomeViewProps {
+  onNavigate: (section: SectionId) => void;
+  onSettings: () => void;
+}
+export function HomeView({ onNavigate, onSettings }: HomeViewProps) {
+  return <section aria-label="الصفحة الرئيسية" className="space-y-4">
+    <button type="button" onClick={() => onNavigate('quranHome')} className="w-full overflow-hidden rounded-2xl border-2 border-[#C8A24E]/80 bg-[#135D66] text-white text-right shadow-md cursor-pointer">
+      <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="مصحف مفتوح على رحل" className="w-full h-40 sm:h-56 object-cover" />
+      <div className="flex items-center justify-between p-4"><span className="font-display-ar text-xl font-bold">القرآن العظيم</span><ArrowLeft size={20}/></div>
+    </button>
+    <ActionGrid actions={[
+      {label:'القرآن', icon:BookOpen, onClick:()=>onNavigate('quran')},
+      {label:'المصحف الكريم', icon:BookMarked, onClick:()=>onNavigate('mushaf')},
+      {label:'البيان الحق للقرآن', icon:BookMarked, onClick:()=>onNavigate('bayan')},
+      {label:'المنتدى', icon:MessagesSquare, onClick:()=>onNavigate('forum')},
+      {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
+      {label:'الملاحظات', icon:NotebookPen, onClick:()=>onNavigate('notes')},
+      {label:'الذكاء الاصطناعي', icon:Sparkles, onClick:()=>onNavigate('ai')},
+      {label:'الإعدادات', icon:Settings, onClick:onSettings},
+    ]}/>
+  </section>;
+}
 
-      {/* Circular Miniature Portrait in the Upper-Left (الجهة العليا من الجهة اليسار) */}
-      <div className="absolute top-6 left-5 sm:top-7 sm:left-7 z-20">
-        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full p-[3px] bg-gradient-to-br from-[#C8A24E] via-[#E8C974] to-[#135D66] shadow-lg overflow-hidden">
-          <div className="w-full h-full rounded-full overflow-hidden bg-[#132B2E]">
-            <img
-              src="/assets/aistudio/Screenshot_________________Gallery_0812a60d.jpg"
-              alt="الصورة الشخصية"
-              className="w-full h-full object-cover scale-[1.12]"
-            />
-          </div>
+interface QuranHomeProps extends HomeViewProps {
+  onResume: () => void; onAudio: () => void; currentSurah: number;
+  markers: VerseMarkers; onVerse: (surah: number, ayah: number) => void;
+}
+export function QuranHomeView({ onNavigate, onSettings, onResume, onAudio, currentSurah, markers, onVerse }: QuranHomeProps) {
+  const [indexTab, setIndexTab] = useState<'surahs'|'ajza'|'ahzab'|'marks'|null>(null);
+  return <section aria-label="رئيسية القرآن العظيم" className="space-y-3">
+    <div className="overflow-hidden rounded-2xl border-2 border-[#C8A24E]/80 bg-[#FBF6E8] dark:bg-[#142B2E] shadow-sm">
+      <div className="relative">
+        <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="مصحف مفتوح على رحل أمام مسجد" className="w-full h-44 sm:h-64 object-cover" />
+        <div className="absolute top-2 left-2 rounded-full p-[3px] bg-[#C8A24E] shadow-lg w-[68px] h-[68px] sm:w-20 sm:h-20">
+          <img src="/assets/aistudio/Screenshot_________________Gallery_0812a60d.jpg" alt="صورة الإمام" className="w-full h-full rounded-full object-cover" />
+        </div>
+        <div className="absolute top-2 right-2 rounded-full p-[3px] bg-[#C8A24E] shadow-lg w-[68px] h-[68px] sm:w-20 sm:h-20">
+          <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="صورة القرآن" className="w-full h-full rounded-full object-cover object-center" />
         </div>
       </div>
-
-      <div className="p-6 sm:p-8 lg:p-12 pt-24 sm:pt-28">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Right Column (in RTL): Ornate Title, Subtitle, Primary Start Reading CTA */}
-          <div className="lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-right space-y-5">
-            <h1 className="font-display-ar font-bold text-4xl sm:text-5xl lg:text-6xl text-[#132B2E] dark:text-[#F6EDD9] leading-tight">
-              منتديات البشرى الإسلامية
-            </h1>
-            <p className="font-display-ar text-xl sm:text-2xl text-[#3A4F52] dark:text-[#C9D8D9]">
-              والنبأ العظيم
-            </p>
-
-            <div className="w-full max-w-xs pt-2">
-              <button
-                type="button"
-                onClick={onStartReading}
-                className="w-full min-h-[54px] px-7 py-3.5 rounded-2xl bg-[#135D66] hover:bg-[#0E4A52] text-white font-semibold text-lg border border-[#C8A24E]/80 shadow-md flex items-center justify-center gap-3 transition-transform active:scale-[0.98] cursor-pointer"
-              >
-                <BookOpen className="w-5 h-5 text-[#F2D98D]" />
-                <span>ابدأ القراءة</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Left Column (in RTL): Framed Mushaf on Wooden Rehal in front of Mosque + Circular Mosque Inset + Quote Panel */}
-          <div className="lg:col-span-7 flex flex-col items-center space-y-5">
-            <div className="relative w-full p-2.5 rounded-3xl bg-gradient-to-br from-[#176C77] via-[#228592] to-[#C8A24E] shadow-xl">
-              <div className="relative rounded-2xl overflow-hidden border border-[#F3DC99]/70 bg-[#EADEC4]">
-                <img
-                  src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg"
-                  alt="مصحف مفتوح على رحل خشبي أمام مسجد بقباب ومآذن"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-64 sm:h-80 lg:h-[360px] object-cover"
-                />
-
-                {/* Small Circular Mosque Inset */}
-                <div className="absolute bottom-3 right-3 w-20 h-20 sm:w-24 sm:h-24 rounded-full p-1 bg-gradient-to-br from-[#C8A24E] to-[#176C77] shadow-lg">
-                  <img
-                    src="/src/assets/images/mosque_emblem_1796735014726.jpg"
-                    alt="صورة مسجد دائرية"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full rounded-full object-cover border border-[#FAF2DD]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Beige Panel with Thin Gold Border */}
-            <div className="w-full max-w-xl px-6 py-4 rounded-2xl bg-[#FBF6E8] dark:bg-[#172B2E] border-2 border-[#C8A24E]/85 shadow-sm text-center">
-              <p className="font-display-ar text-lg sm:text-xl text-[#223638] dark:text-[#EFE4CA]">
-                الصراط المستقيم
-              </p>
-            </div>
-          </div>
-        </div>
+      <div className="text-center py-2 border-t border-[#C8A24E]/70">
+        <h1 className="font-display-ar text-2xl sm:text-3xl font-bold text-[#135D66] dark:text-[#E8D39B]">القرآن العظيم</h1>
+        <p className="font-display-ar text-lg sm:text-xl text-[#675425] dark:text-[#E8D39B]">الصراط المستقيم</p>
       </div>
-
-      <div className="h-2.5 w-full bg-gradient-to-l from-[#C8A24E] via-[#24818D] to-[#135D66]" />
-    </section>
-  );
+    </div>
+    <ActionGrid actions={[
+      {label:'القرآن', icon:BookOpen, detail:'القرآن الرقمي', onClick:()=>onNavigate('quran')},
+      {label:'المصحف الكريم', icon:BookMarked, detail:'تصفح الصفحات', onClick:()=>onNavigate('mushaf')},
+      {label:'متابعة القراءة', icon:BookMarked, onClick:onResume},
+      {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
+      {label:'القرآن بالصوت', icon:Headphones, onClick:onAudio},
+      {label:'فهرس السور', icon:List, onClick:()=>setIndexTab('surahs')},
+      {label:'الأجزاء', icon:Layers, onClick:()=>setIndexTab('ajza')},
+      {label:'الأحزاب', icon:Bookmark, onClick:()=>setIndexTab('ahzab')},
+      {label:'الحفظ والمراجعة والمفضلة', icon:Star, onClick:()=>setIndexTab('marks')},
+      {label:'الملاحظات والتسجيلات', icon:NotebookPen, onClick:()=>onNavigate('notes')},
+      {label:'البيان الحق للقرآن', icon:BookMarked, onClick:()=>onNavigate('bayan')},
+      {label:'الإعدادات', icon:Settings, onClick:onSettings},
+    ]}/>
+    {indexTab && <QuranIndexDrawer key={indexTab} initialTab={indexTab} open onClose={()=>setIndexTab(null)} currentSurah={currentSurah} markers={markers} onNavigate={onVerse}/>}
+  </section>;
 }

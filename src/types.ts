@@ -1,4 +1,4 @@
-export type SectionId = 'home' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search';
+export type SectionId = 'home' | 'quranHome' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search';
 
 export type SelectionScope = 'letter' | 'word' | 'ayah' | 'surah' | 'juz';
 

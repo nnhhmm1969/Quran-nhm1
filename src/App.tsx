@@ -37,7 +37,7 @@ import {
 import { getSurahMeta } from './data/mushafMetadata';
 import { toArabicDigits } from './utils/arabicText';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
-import { HomeView } from './components/HomeView';
+import { HomeView, QuranHomeView } from './components/HomeView';
 import { QuranView } from './components/QuranView';
 import { BayanView } from './components/BayanView';
 import { NotesView } from './components/NotesView';
@@ -561,7 +561,18 @@ export default function App() {
         {/* Active View */}
         <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto pb-28 sm:pb-28">
           {activeSection === 'home' && (
-            <><HomeView onStartReading={() => setActiveSection('quran')} /><div className="grid grid-cols-2 gap-3 mt-4">{([{label:"المصحف الكريم",section:"mushaf"},{label:"متابعة القراءة",section:"quran"},{label:"البحث",section:"search"},{label:"القرآن بالصوت",section:"audio"}] as const).map(item => <button key={item.label} className="noon-action" onClick={()=>{if(item.section==="audio"){setAudioOnOpen(true);setActiveSection("quran");}else setActiveSection(item.section);}}>{item.label}</button>)}</div></>
+            <HomeView onNavigate={setActiveSection} onSettings={() => setSettingsOpen(true)} />
+          )}
+          {activeSection === 'quranHome' && (
+            <QuranHomeView
+              onNavigate={setActiveSection}
+              onResume={resumeReading}
+              onAudio={() => { setAudioOnOpen(true); setActiveSection('quran'); }}
+              onSettings={() => setSettingsOpen(true)}
+              currentSurah={currentSurah}
+              markers={markers}
+              onVerse={(surah, ayah) => { setCurrentSurah(surah); setFocusedAyah(ayah); setActiveSection('quran'); }}
+            />
           )}
 
           {(activeSection === 'quran' || activeSection === 'mushaf') && (
@@ -682,7 +693,7 @@ export default function App() {
       </div>
 
       <nav aria-label="التنقل السريع" className="noon-bottom">
-        {([{label:"القرآن العظيم",icon:BookOpen,section:"quran"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={section===activeSection?"page":undefined} onClick={()=>section==="settings"?setSettingsOpen(true):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
+        {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={section===activeSection?"page":undefined} onClick={()=>section==="settings"?setSettingsOpen(true):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
       {/* Global Settings Modal */}

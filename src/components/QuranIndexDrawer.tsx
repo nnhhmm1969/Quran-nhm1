@@ -11,6 +11,7 @@ import type { VerseMarkers } from '../types';
 
 interface QuranIndexDrawerProps {
   open: boolean;
+  initialTab?: IndexTab;
   onClose: () => void;
   currentSurah: number;
   markers: VerseMarkers;
@@ -21,12 +22,13 @@ type IndexTab = 'surahs' | 'ajza' | 'ahzab' | 'marks';
 
 export function QuranIndexDrawer({
   open,
+  initialTab = 'surahs',
   onClose,
   currentSurah,
   markers,
   onNavigate,
 }: QuranIndexDrawerProps) {
-  const [tab, setTab] = useState<IndexTab>('surahs');
+  const [tab, setTab] = useState<IndexTab>(initialTab);
   const [filterText, setFilterText] = useState('');
 
   if (!open) return null;

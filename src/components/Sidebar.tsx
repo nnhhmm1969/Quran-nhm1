@@ -20,7 +20,8 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'الصفحة الرئيسية', icon: Home },
-  { id: 'quran', label: 'القرآن العظيم', icon: BookOpen },
+  { id: 'quranHome', label: 'القرآن العظيم', icon: BookOpen },
+  { id: 'quran', label: 'القرآن', icon: BookOpen },
   { id: 'mushaf', label: 'المصحف الكريم', icon: BookMarked },
   { id: 'bayan', label: 'البيان الحق للقرآن', icon: BookMarked },
   { id: 'forum', label: 'المنتدى', icon: MessagesSquare },
@@ -83,7 +84,7 @@ export function Sidebar({
                 className="w-9 h-9 rounded-full object-cover border border-[#C8A24E] shrink-0"
               />
               <span className="font-display-ar font-bold text-lg text-[#132B2E] dark:text-[#F4EBD6] truncate">
-                منتديات البشرى
+                Quran-nhm1
               </span>
             </div>
           )}
