@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+/data/bayan.json
+/data/bayan-config.json
+/data/bayan-forum-cache.json
+/data/bayan-index/
+/data/bayan-pdfs/
+/data/notes.json
+.env*
+!.env.example

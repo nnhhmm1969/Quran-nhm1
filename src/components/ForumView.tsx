@@ -1,0 +1,200 @@
+import { useState, type FormEvent } from 'react';
+import { MessageCircle, MessagesSquare, Send, Users } from 'lucide-react';
+
+type Reply = { id: string; author: string; text: string; time: string };
+type Post = {
+  id: string;
+  branch: string;
+  title: string;
+  text: string;
+  author: string;
+  time: string;
+  replies: Reply[];
+};
+
+const branches = ['الكل', 'القرآن والتدبر', 'البيان', 'السيرة', 'الفقه', 'الأسرة', 'المجتمع'];
+const initialPosts: Post[] = [
+  {
+    id: 'sample-1',
+    branch: 'القرآن والتدبر',
+    title: 'كيف نجعل التدبر جزءًا من وردنا اليومي؟',
+    text: 'أحاول أن أخصص وقتًا قصيرًا للتدبر بعد القراءة. ما الطرق التي ساعدتكم على الاستمرار؟',
+    author: 'أم محمد',
+    time: 'منذ ساعة',
+    replies: [
+      { id: 'reply-1', author: 'نور', text: 'أختار آية واحدة وأكتب معنى أو فائدة تعلمتها منها.', time: 'قبل ٣٠ دقيقة' },
+      { id: 'reply-2', author: 'عبدالله', text: 'الاستمرار على القليل مع وقت ثابت كان أنفع لي.', time: 'قبل ١٠ دقائق' },
+    ],
+  },
+  {
+    id: 'sample-2',
+    branch: 'السيرة',
+    title: 'مصادر موثوقة للتعرف على السيرة النبوية',
+    text: 'أبحث عن خطة قراءة مناسبة للمبتدئين، مع مراعاة التثبت من الروايات.',
+    author: 'عبدالله',
+    time: 'منذ ٣ ساعات',
+    replies: [],
+  },
+  {
+    id: 'sample-3',
+    branch: 'المجتمع',
+    title: 'اقتراح ورد جماعي لهذا الأسبوع',
+    text: 'ما رأيكم أن نختار مقدارًا يسيرًا ونشجع بعضنا على المواظبة؟',
+    author: 'نور الهدى',
+    time: 'أمس',
+    replies: [],
+  },
+];
+const storageKey = 'al-bushra-forum-posts-v1';
+
+function readPosts(): Post[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) || 'null');
+    return Array.isArray(saved) && saved.length > 0 ? saved as Post[] : initialPosts;
+  } catch {
+    return initialPosts;
+  }
+}
+
+export function ForumView() {
+  const [posts, setPosts] = useState(readPosts);
+  const [filter, setFilter] = useState('الكل');
+  const [postBranch, setPostBranch] = useState('القرآن والتدبر');
+  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const visible = posts.filter((post) => filter === 'الكل' || post.branch === filter);
+
+  function persist(next: Post[]) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      setPosts(next);
+      setError('');
+      return true;
+    } catch {
+      setError('تعذر حفظ التغيير على هذا الجهاز. تحقق من مساحة التخزين في المتصفح.');
+      return false;
+    }
+  }
+
+  function publish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanTitle = title.trim();
+    const cleanText = text.trim();
+    if (!cleanTitle || !cleanText) return;
+    const post: Post = {
+      id: `post-${Date.now()}`,
+      branch: postBranch,
+      title: cleanTitle,
+      text: cleanText,
+      author: 'عضو جديد',
+      time: 'الآن',
+      replies: [],
+    };
+    if (persist([post, ...posts])) {
+      setTitle('');
+      setText('');
+      setFilter('الكل');
+    }
+  }
+
+  function reply(event: FormEvent<HTMLFormElement>, post: Post) {
+    event.preventDefault();
+    const cleanText = (replyDrafts[post.id] || '').trim();
+    if (!cleanText) return;
+    const updated = {
+      ...post,
+      replies: [...post.replies, {
+        id: `reply-${Date.now()}`,
+        author: 'عضو جديد',
+        text: cleanText,
+        time: 'الآن',
+      }],
+    };
+    const next = posts.map((item) => item.id === post.id ? updated : item);
+    if (persist(next)) setReplyDrafts((current) => ({ ...current, [post.id]: '' }));
+  }
+
+  return (
+    <section aria-label="منتديات البشرى الإسلامية" className="space-y-5">
+      <div className="rounded-3xl bg-gradient-to-l from-[#135D66] via-[#1B7580] to-[#C8A24E] p-[2px] shadow-md">
+        <div className="rounded-[22px] bg-[#FBF6E8] dark:bg-[#132427] px-5 py-6 sm:px-7">
+          <div className="flex items-start gap-4">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#D7ECEE] text-[#135D66] dark:bg-[#17484F] dark:text-[#8CE0E8]">
+              <MessagesSquare className="h-6 w-6" />
+            </div>
+            <div>
+              <h1 className="font-display-ar text-2xl font-bold sm:text-3xl">منتديات البشرى الإسلامية</h1>
+              <p className="mt-1 text-sm text-[#4F6264] dark:text-[#A3B8BA]">
+                مساحة للحوار النافع حول القرآن والبيان والسيرة وشؤون المجتمع.
+              </p>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-3 text-xs text-[#135D66] dark:text-[#8CE0E8]">
+            <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" /> نقاشات وفروع متعددة</span>
+            <span>المشاركات محفوظة محليًا في هذا المتصفح</span>
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={publish} className="space-y-3 rounded-2xl border border-[#C8A24E]/70 bg-[#FAF3E1] p-4 dark:bg-[#132427] sm:p-5">
+        <h2 className="font-display-ar text-xl font-bold">اكتب موضوعًا جديدًا</h2>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px]">
+          <input required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="عنوان الموضوع" className="min-h-12 rounded-xl border border-[#C8A24E]/60 bg-white/80 px-4 outline-none focus:ring-2 focus:ring-[#278A96] dark:bg-[#0D1A1C]" />
+          <select value={postBranch} onChange={(event) => setPostBranch(event.target.value)} aria-label="اختر فرع المنتدى" className="min-h-12 rounded-xl border border-[#C8A24E]/60 bg-white/80 px-4 dark:bg-[#0D1A1C]">
+            {branches.filter((item) => item !== 'الكل').map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </div>
+        <textarea required maxLength={2000} value={text} onChange={(event) => setText(event.target.value)} placeholder="شاركنا فكرتك باحترام..." rows={3} className="w-full resize-y rounded-xl border border-[#C8A24E]/60 bg-white/80 p-4 outline-none focus:ring-2 focus:ring-[#278A96] dark:bg-[#0D1A1C]" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[#6C7775] dark:text-[#A3B8BA]">يرجى التثبت من المعلومات واحترام آداب الحوار.</p>
+          <button type="submit" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#135D66] px-5 font-semibold text-white hover:bg-[#0E4A52]">
+            <Send className="h-4 w-4" /> نشر الموضوع
+          </button>
+        </div>
+        {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+      </form>
+
+      <div className="flex gap-2 overflow-x-auto pb-1" aria-label="فروع المنتدى">
+        {branches.map((item) => (
+          <button type="button" key={item} onClick={() => setFilter(item)} aria-pressed={filter === item} className={`shrink-0 rounded-full border px-4 py-2 text-sm transition-colors ${filter === item ? 'border-[#135D66] bg-[#135D66] text-white' : 'border-[#C8A24E]/65 bg-[#FBF6E8] dark:bg-[#14292C] hover:bg-[#D7ECEE] dark:hover:bg-[#17484F]'}`}>
+            {item}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-3">
+        {visible.map((post) => (
+          <article key={post.id} className="rounded-2xl border border-[#C8A24E]/55 bg-[#FBF6E8] p-4 dark:bg-[#132427] sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded-full bg-[#D7ECEE] px-3 py-1 text-xs font-semibold text-[#135D66] dark:bg-[#17484F] dark:text-[#A3E5EB]">{post.branch}</span>
+              <span className="text-xs text-[#6C7775] dark:text-[#A3B8BA]">{post.author} · {post.time}</span>
+            </div>
+            <h3 className="mt-3 font-display-ar text-xl font-bold">{post.title}</h3>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-[#36494A] dark:text-[#D3DFDF]">{post.text}</p>
+            <button type="button" onClick={() => setExpanded(expanded === post.id ? null : post.id)} className="mt-4 inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-[#135D66] dark:text-[#80D4DE]">
+              <MessageCircle className="h-4 w-4" /> {post.replies.length ? `${post.replies.length} ردود` : 'أضف ردًا'}
+            </button>
+            {expanded === post.id && (
+              <div className="mt-3 space-y-3 border-t border-[#C8A24E]/35 pt-3">
+                {post.replies.map((item) => (
+                  <div key={item.id} className="rounded-xl bg-[#F3E9D2] px-3 py-2 dark:bg-[#102124]">
+                    <p className="text-sm leading-6">{item.text}</p>
+                    <p className="mt-1 text-xs text-[#6C7775] dark:text-[#A3B8BA]">{item.author} · {item.time}</p>
+                  </div>
+                ))}
+                <form onSubmit={(event) => reply(event, post)} className="flex gap-2">
+                  <input value={replyDrafts[post.id] || ''} onChange={(event) => setReplyDrafts((current) => ({ ...current, [post.id]: event.target.value }))} maxLength={1000} placeholder="اكتب ردًا..." aria-label={`رد على ${post.title}`} className="min-h-11 min-w-0 flex-1 rounded-xl border border-[#C8A24E]/60 bg-white/80 px-3 dark:bg-[#0D1A1C]" />
+                  <button type="submit" aria-label="إرسال الرد" className="grid w-11 shrink-0 place-items-center rounded-xl bg-[#135D66] text-white"><Send className="h-4 w-4" /></button>
+                </form>
+              </div>
+            )}
+          </article>
+        ))}
+        {visible.length === 0 && <p className="rounded-2xl border border-dashed border-[#C8A24E] p-8 text-center text-[#6C7775] dark:text-[#A3B8BA]">لا توجد مواضيع في هذا الفرع بعد. كن أول من يشارك.</p>}
+      </div>
+    </section>
+  );
+}
