@@ -361,7 +361,10 @@ export function QuranView({
     };
   }, []);
 
+  const canManageQuranText = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canManageQuranText) return;
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingFile(true);
@@ -573,7 +576,7 @@ export function QuranView({
           </div>
         )}
 
-        <div className="p-4 rounded-2xl bg-white/65 dark:bg-[#0D1A1C]/75 border border-[#C8A24E]/55 space-y-3">
+        {canManageQuranText && (<div className="p-4 rounded-2xl bg-white/65 dark:bg-[#0D1A1C]/75 border border-[#C8A24E]/55 space-y-3">
           <div className="flex flex-wrap items-center gap-3">
             <label className="min-h-[46px] px-5 rounded-xl bg-[#135D66] hover:bg-[#0F4C54] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer transition-colors">
               <Upload className="w-4 h-4" />
@@ -597,7 +600,7 @@ export function QuranView({
               <span>تنزيل من مشروع تنزيل (Tanzil)</span>
             </a>
           </div>
-        </div>
+        </div>)}
       </section>
     );
   }
@@ -786,8 +789,8 @@ export function QuranView({
             <span>{audioPlaying && playingSurah === currentSurah ? 'إيقاف مؤقت' : 'استماع'}</span>
           </button>
 
-          {/* Replace Complete Quran Text Button */}
-          <button
+          {/* Private local development only */}
+          {canManageQuranText && (<button
             type="button"
             onClick={() => setReplaceDrawerOpen((v) => !v)}
             aria-expanded={replaceDrawerOpen}
@@ -799,7 +802,7 @@ export function QuranView({
           >
             <RefreshCw className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
             <span>استبدال النص القرآني</span>
-          </button>
+          </button>)}
         </div>
 
         {/* Font Size Tools */}
@@ -830,7 +833,7 @@ export function QuranView({
       </div>
 
       {/* Atomic Full Quran Replacement Drawer (Immutable per-ayah protection) */}
-      {replaceDrawerOpen && (
+      {canManageQuranText && replaceDrawerOpen && (
         <div className="rounded-2xl bg-[#FFF9EC] dark:bg-[#15282B] border-2 border-[#C8A24E] p-4 sm:p-5 space-y-3 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">

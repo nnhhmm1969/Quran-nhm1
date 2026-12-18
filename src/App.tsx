@@ -123,9 +123,13 @@ export default function App() {
 
     async function bootstrap() {
       // Load Quran
+      const privateDevelopment = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+      const customText = loadLocalJson('qk_custom_text', false);
+      const allowCachedText = privateDevelopment || !customText;
+      const readApprovedCache = () => allowCachedText ? loadOfflineQuran() : Promise.resolve(null);
       try {
-        if (settings.offlineEnabled || !navigator.onLine || loadLocalJson("qk_custom_text",false)) {
-          const cached = await loadOfflineQuran();
+        if (settings.offlineEnabled || !navigator.onLine || (privateDevelopment && customText)) {
+          const cached = await readApprovedCache();
           if (cached && cached.verses.length === 6236 && !cancelled) {
             setVerses(cached.verses);
             setCopyrightNotice(cached.copyrightNotice);
@@ -134,7 +138,7 @@ export default function App() {
           }
         }
 
-        if (!loadLocalJson('qk_custom_text',false) || !(await loadOfflineQuran())) {
+        if (!(privateDevelopment && customText) || !(await readApprovedCache())) {
         const res = await fetch('/api/quran');
         const data = await res.json();
         if (cancelled) return;
@@ -144,14 +148,14 @@ export default function App() {
           setCopyrightNotice(data.copyrightNotice ?? []);
           setValidationSummary(data.validation);
           setQuranStatus('valid');
-          void saveOfflineQuran({verses:data.verses,copyrightNotice:data.copyrightNotice??[],tanzilUrl:data.tanzilUrl??"https://tanzil.net",downloadedAt:new Date().toISOString()}).catch(()=>{});
+          void saveOfflineQuran({verses:data.verses,copyrightNotice:data.copyrightNotice??[],tanzilUrl:data.tanzilUrl??"https://tanzil.net",downloadedAt:new Date().toISOString()}).then(() => saveLocalJson("qk_custom_text", false)).catch(()=>{});
         } else if (data.status === 'invalid') {
           setValidationSummary(data.validation);
           setCopyrightNotice(data.copyrightNotice ?? []);
           setQuranStatus('invalid');
         } else {
           // Check offline IndexedDB cache before declaring missing
-          const cached = await loadOfflineQuran();
+          const cached = await readApprovedCache();
           if (cached && cached.verses.length === 6236) {
             setVerses(cached.verses);
             setCopyrightNotice(cached.copyrightNotice);
@@ -162,7 +166,7 @@ export default function App() {
         }
         }
       } catch {
-        const cached = await loadOfflineQuran();
+        const cached = await readApprovedCache();
         if (!cancelled) {
           if (cached && cached.verses.length === 6236) {
             setVerses(cached.verses);
@@ -253,6 +257,9 @@ export default function App() {
   };
 
   const handleImportQuranFile = async (rawText: string) => {
+    if (!(import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname))) {
+      throw new Error('إدارة النص القرآني غير متاحة في النسخة العامة.');
+    }
     setImportError(null);
     const localResult = parseAndValidateQuranText(rawText);
     if (localResult.status !== 'valid') {
