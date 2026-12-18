@@ -1,0 +1,237 @@
+{
+  "public/bayan-data/2005.json.gz": {
+    "url": "/bayan-data/2005.json.gz",
+    "bytes": 20113,
+    "sha256": "32a139df3cb0a58d56eede73049613331ec16a90072ff190f9bc8ac776441b78"
+  },
+  "public/bayan-data/2006.json.gz": {
+    "url": "/bayan-data/2006.json.gz",
+    "bytes": 56027,
+    "sha256": "90578dbd682478c854e640f361321612c02bdb20f0b78a6478a20e70c3906a2c"
+  },
+  "public/bayan-data/2007.json.gz": {
+    "url": "/bayan-data/2007.json.gz",
+    "bytes": 530505,
+    "sha256": "5ce50f0934d0e00a933994e83c9ec9a4a1486d17a108c1efe56d65c526543132"
+  },
+  "public/bayan-data/2008.json.gz": {
+    "url": "/bayan-data/2008.json.gz",
+    "bytes": 1106164,
+    "sha256": "1fc76f00cbfcb28998ffcd08231b28aa857f6c3d4c95ad652c4fdd82a87c3118"
+  },
+  "public/bayan-data/2009.json.gz": {
+    "url": "/bayan-data/2009.json.gz",
+    "bytes": 2600697,
+    "sha256": "657590eb0d139710ff74401440e78b48f97937a535f3241791d303b26cb810b4"
+  },
+  "public/bayan-data/2010.json.gz": {
+    "url": "/bayan-data/2010.json.gz",
+    "bytes": 1870400,
+    "sha256": "88640f8583aa1517659717728d30a4e79cbd1a2c205dd3a1dcc05a19128762a8"
+  },
+  "public/bayan-data/2011.json.gz": {
+    "url": "/bayan-data/2011.json.gz",
+    "bytes": 985700,
+    "sha256": "5615f9e226aec2492b2586d12d86b9af0f57e16fd790ea82fc019cc34d850bd3"
+  },
+  "public/bayan-data/2012.json.gz": {
+    "url": "/bayan-data/2012.json.gz",
+    "bytes": 746126,
+    "sha256": "b5bb9f3f6afe40220505883ab5c2748a0e50675804bced8dbe3a9a851ba8fe66"
+  },
+  "public/bayan-data/2013.json.gz": {
+    "url": "/bayan-data/2013.json.gz",
+    "bytes": 476350,
+    "sha256": "4a5cac30ddf217db535f8d22d7e86cd552bc9635364987f66db404fa314b4d31"
+  },
+  "public/bayan-data/2014.json.gz": {
+    "url": "/bayan-data/2014.json.gz",
+    "bytes": 632884,
+    "sha256": "d71a6d846b6d48d40fc0d93dc84862437e42cf2aef73e96fcaf3e2ca11bf14c3"
+  },
+  "public/bayan-data/2015.json.gz": {
+    "url": "/bayan-data/2015.json.gz",
+    "bytes": 223653,
+    "sha256": "4f529690bdbd886b29d160799dafaaf799d240b8ac47d6d71dc66e2931357a09"
+  },
+  "public/bayan-data/2016.json.gz": {
+    "url": "/bayan-data/2016.json.gz",
+    "bytes": 244264,
+    "sha256": "0c9eee890b63990869f9d74b936b4b6325a055ca7831102e91ca17e5fd2d898e"
+  },
+  "public/bayan-data/2017.json.gz": {
+    "url": "/bayan-data/2017.json.gz",
+    "bytes": 310031,
+    "sha256": "9b63e5d62327d4c2007bcfbfe7306acffc749fbe9348d512fee9b5eb2eb42da7"
+  },
+  "public/bayan-data/2018.json.gz": {
+    "url": "/bayan-data/2018.json.gz",
+    "bytes": 132866,
+    "sha256": "5397220df78595d1e374a16306d6d5fdae7c46038dddd78bc0541e5d67006433"
+  },
+  "public/bayan-data/2019.json.gz": {
+    "url": "/bayan-data/2019.json.gz",
+    "bytes": 72038,
+    "sha256": "75f576baad106e08749c1146382f409435694961d785a3767b160e37cb5a1db2"
+  },
+  "public/bayan-data/2020.json.gz": {
+    "url": "/bayan-data/2020.json.gz",
+    "bytes": 149094,
+    "sha256": "6ef77710395f5724fab96c02ff160a0961e24ad9d1fd76fa0ee4e9adbd2f9ee4"
+  },
+  "public/bayan-data/2021.json.gz": {
+    "url": "/bayan-data/2021.json.gz",
+    "bytes": 178671,
+    "sha256": "b942f1fae8e61e98c7a32f71cf96b7037ddd001eda2707d29370b8f63b45a0ae"
+  },
+  "public/bayan-data/2022.json.gz": {
+    "url": "/bayan-data/2022.json.gz",
+    "bytes": 178976,
+    "sha256": "cc6e7de78d87052658dd778da14dd475a3371ec7eef2d7de127416897de5ee46"
+  },
+  "public/bayan-data/2023.json.gz": {
+    "url": "/bayan-data/2023.json.gz",
+    "bytes": 172692,
+    "sha256": "0967cf7e8b5070c87814a317fadde1eef42cf6db62e74523e6e266ed4579504b"
+  },
+  "public/bayan-data/2024.json.gz": {
+    "url": "/bayan-data/2024.json.gz",
+    "bytes": 199329,
+    "sha256": "f6369cfe0865d2be3b585595c311f23660e495d1c99f02d9183ca742147418d5"
+  },
+  "public/bayan-data/2025.json.gz": {
+    "url": "/bayan-data/2025.json.gz",
+    "bytes": 466493,
+    "sha256": "9d5541f121af090446a388f1488dfef64d291409100d788089d81e95063f75dd"
+  },
+  "public/bayan-data/2026.json.gz": {
+    "url": "/bayan-data/2026.json.gz",
+    "bytes": 513992,
+    "sha256": "eb397a3e35d021ae46693aa08ec3e92e9897c32fa834c231bc9b55908f70b62f"
+  },
+  "public/bayan-data/bayanat_for_2005.pdf": {
+    "url": "/bayan-data/bayanat_for_2005.pdf",
+    "bytes": 251516,
+    "sha256": "8a0965e5b410a6e9cd6eb353e38c71a6111604fc40cf27f917fc9c558a07f664"
+  },
+  "public/bayan-data/bayanat_for_2006.pdf": {
+    "url": "/bayan-data/bayanat_for_2006.pdf",
+    "bytes": 347976,
+    "sha256": "c8a2580a85cdd1eabdf6f39e73f639542ff04d4ea25546662749a6fab6df1624"
+  },
+  "public/bayan-data/bayanat_for_2007.pdf": {
+    "url": "/bayan-data/bayanat_for_2007.pdf",
+    "bytes": 2541204,
+    "sha256": "6292592ca4740b4122f360e78651b45ae6aeadeb53061db3ceef30f763c4f683"
+  },
+  "public/bayan-data/bayanat_for_2008.pdf": {
+    "url": "/bayan-data/bayanat_for_2008.pdf",
+    "bytes": 5230576,
+    "sha256": "a6652da2d08cb60a09d4047aa7531efc1d1b20fbea543bd0bf3063020f26951c"
+  },
+  "public/bayan-data/bayanat_for_2009.pdf": {
+    "url": "/bayan-data/bayanat_for_2009.pdf",
+    "bytes": 14130771,
+    "sha256": "d76e18bca6532cab408e2cd6057f3d218e8be6972063b31cc4e653ee8d102831"
+  },
+  "public/bayan-data/bayanat_for_2010.pdf": {
+    "url": "/bayan-data/bayanat_for_2010.pdf",
+    "bytes": 9210993,
+    "sha256": "dfede16c38c87fcfc2c19fdd55cfc41a4e960c1a8dec8e347eac3c00576c87b0"
+  },
+  "public/bayan-data/bayanat_for_2011.pdf": {
+    "url": "/bayan-data/bayanat_for_2011.pdf",
+    "bytes": 4866118,
+    "sha256": "5a7b990fb8039a3cbc6b70ea64bdc7c4dff091559583fdeb3c17688b398fec7b"
+  },
+  "public/bayan-data/bayanat_for_2012.pdf": {
+    "url": "/bayan-data/bayanat_for_2012.pdf",
+    "bytes": 4590756,
+    "sha256": "fcd51c4b00794807925d2da2b7ebc28e1f04bf01c47b92d31e19ddcac7f16287"
+  },
+  "public/bayan-data/bayanat_for_2013.pdf": {
+    "url": "/bayan-data/bayanat_for_2013.pdf",
+    "bytes": 3116453,
+    "sha256": "b9ed4ca5a192f22732677bb03ccaeeb4d7821b08c0756f8ddab9e807a8c24caf"
+  },
+  "public/bayan-data/bayanat_for_2014.pdf": {
+    "url": "/bayan-data/bayanat_for_2014.pdf",
+    "bytes": 3625495,
+    "sha256": "3a1ef3306010de68748c0ac970e83dd32049a12779dae5579c344c06f5828fc7"
+  },
+  "public/bayan-data/bayanat_for_2015.pdf": {
+    "url": "/bayan-data/bayanat_for_2015.pdf",
+    "bytes": 1453124,
+    "sha256": "d8ca389ee5356f6cfa44350a63484552594ae622a443be891974b2c91ab0f2d1"
+  },
+  "public/bayan-data/bayanat_for_2016.pdf": {
+    "url": "/bayan-data/bayanat_for_2016.pdf",
+    "bytes": 1391478,
+    "sha256": "01995ece7c519844be00c68bd70b0d8a89c570063e6e42c0be42b31ce927aa29"
+  },
+  "public/bayan-data/bayanat_for_2017.pdf": {
+    "url": "/bayan-data/bayanat_for_2017.pdf",
+    "bytes": 1603614,
+    "sha256": "186aedeb90c294eca80115d7a88e552d3ff2b1ec22a26c6ff11d65dbfd484ea3"
+  },
+  "public/bayan-data/bayanat_for_2018.pdf": {
+    "url": "/bayan-data/bayanat_for_2018.pdf",
+    "bytes": 754640,
+    "sha256": "e14c7ca365b7554de6418cca56cb541e557dca0958918e7748923d77e2bfaf44"
+  },
+  "public/bayan-data/bayanat_for_2019.pdf": {
+    "url": "/bayan-data/bayanat_for_2019.pdf",
+    "bytes": 453562,
+    "sha256": "e03bb092c64677509f2638161dd8a6a5566f4dbd8ea6a36c198704db96c80647"
+  },
+  "public/bayan-data/bayanat_for_2020.pdf": {
+    "url": "/bayan-data/bayanat_for_2020.pdf",
+    "bytes": 867460,
+    "sha256": "743a96106767ace167e77316786fde86c42e2ab28b57e8fb2f6e066076336b24"
+  },
+  "public/bayan-data/bayanat_for_2021.pdf": {
+    "url": "/bayan-data/bayanat_for_2021.pdf",
+    "bytes": 1419369,
+    "sha256": "b43668f98ac9e33735d7f9399d889031298f206b24142c9a862d7d03f96bbb2b"
+  },
+  "public/bayan-data/bayanat_for_2022.pdf": {
+    "url": "/bayan-data/bayanat_for_2022.pdf",
+    "bytes": 1225734,
+    "sha256": "aa3320d1d37e1e86f9fe2dfbe65b2173f6251623fe5789eab5d8f66d940f6aa1"
+  },
+  "public/bayan-data/bayanat_for_2023.pdf": {
+    "url": "/bayan-data/bayanat_for_2023.pdf",
+    "bytes": 1035155,
+    "sha256": "2cc5d65ecf23082f7565074f97fc7f3746d03584dbeea855fc70644fcffb905d"
+  },
+  "public/bayan-data/bayanat_for_2024.pdf": {
+    "url": "/bayan-data/bayanat_for_2024.pdf",
+    "bytes": 1190622,
+    "sha256": "91ceceb6e7a1896fa746fb2d1eb41d285b283aec9cb61a0d7392b7817fa9d18d"
+  },
+  "public/bayan-data/bayanat_for_2025.pdf": {
+    "url": "/bayan-data/bayanat_for_2025.pdf",
+    "bytes": 5803730,
+    "sha256": "f79cda72cf504a9f4203e3971510e6207affc72f161394bd2dbb943d17c1487d"
+  },
+  "public/bayan-data/bayanat_for_2026.pdf": {
+    "url": "/bayan-data/bayanat_for_2026.pdf",
+    "bytes": 19067463,
+    "sha256": "35556ef213f874ec188a5f9fa9e3374cf234521ef058bf1a806572afcdb8f97c"
+  },
+  "public/bayan-data/manifest.json": {
+    "url": "/bayan-data/manifest.json",
+    "bytes": 5063,
+    "sha256": "3c6912fd9c46a670011341ba53d0d85e969ce76c7196d0835c53de93df643104"
+  },
+  "public/bayan-data/verse-links.json.gz": {
+    "url": "/bayan-data/verse-links.json.gz",
+    "bytes": 59318,
+    "sha256": "82b41c0dee73fb5f8ffdfd2776e074043b4a78e15726a1e096d35eda6f5eaef1"
+  },
+  "data/bayan-quran-source.json": {
+    "url": "/preview-data/quran.json",
+    "bytes": 2450064,
+    "sha256": "81e28aea7954e1c5ef99f0a3e016bf93ea71d92b47db85d504587e15a23db340"
+  }
+}
