@@ -2,7 +2,7 @@ import { ReadingSizeControl } from './ReadingSizeControl';
 import { corpusVerseIds } from '../utils/bayanCorpus';
 import { BayanVerseList } from './BayanVerseList';
 import {createScopeMatcher,compareScopeMatches} from '../utils/bayanScopeRank';
-import { PAGE_STARTS, pageForIndex } from '../data/pageStarts';
+import { PAGE_STARTS, pageForIndex, readingSpread } from '../data/pageStarts';
 import { loadLocalAudio, saveLocalAudio, loadLocalJson, saveLocalJson } from '../utils/offlineStore';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -152,13 +152,14 @@ export function QuranView({
   onGoToBayanSection,
 }: QuranViewProps) {
   const [fullPage, setFullPage] = useState(false);
+  useEffect(()=>{setFullPage(false);},[pageMode]);
   const [pinchStart, setPinchStart] = useState<{distance:number,size:number}|null>(null);
   const size=pageMode?settings.mushafFontSize:settings.fontSize;
   const changeSize=(n:number)=>{if(Number.isFinite(n)&&n>=1)onUpdateSettings(pageMode?{mushafFontSize:n}:{fontSize:n});};
   const chosenReciter = reciters.find(r=>r.id===settings.selectedReciterId) ?? reciters[0];
   const selectedPage = pageForIndex(Math.max(0, verses.findIndex(v=>v.surah===currentSurah && v.ayah===(focusedAyah??1))));
-  const firstPage = !pageMode || fullPage || selectedPage===1 ? selectedPage : selectedPage%2===0 ? selectedPage : selectedPage-1;
-  const shownPages = !pageMode || fullPage || firstPage===1 || firstPage===604 ? [firstPage] : [firstPage, firstPage+1];
+  const shownPages = readingSpread(selectedPage,pageMode&&!fullPage);
+  const firstPage = shownPages[0];
   const pageGroups = useMemo(()=>shownPages.map(page=>({page,items:verses.slice(PAGE_STARTS[page-1],PAGE_STARTS[page]??verses.length)})),[verses,firstPage,shownPages.length]);
   const changePage = (page:number) => { const v=verses[PAGE_STARTS[Math.max(1,Math.min(604,page))-1]]; if(v){setSelectedAyahId(v.id);onChangePosition(v.surah,v.ayah);} };
   const [indexOpen, setIndexOpen] = useState(false);
@@ -974,10 +975,9 @@ export function QuranView({
       />
 
       {/* Mushaf Page Surface with Thin Turquoise & Gold Margins */}
-      <div className={pageMode?"noon-book-frame":"relative rounded-3xl overflow-hidden border-2 border-[#C8A24E] shadow-lg flex"}>
-        <div className={pageMode?"hidden":"w-3 sm:w-5 mushaf-margin-strip shrink-0 border-l border-[#C8A24E]/70"} aria-hidden="true" />
+      <div className={pageMode?"noon-book-frame":"noon-digital-reader"}>
 
-        <div className={pageMode?"flex-1 min-w-0 parchment-surface p-1 sm:p-3":"flex-1 parchment-surface p-5 sm:p-8 lg:p-10"}>
+        <div className={pageMode?"flex-1 min-w-0 p-1 sm:p-3":"min-w-0 px-2 py-3 sm:px-6"}>
           {/* Verses Flow */}
           <div
             className="font-quran leading-[2.35] text-justify select-text"
@@ -989,7 +989,7 @@ export function QuranView({
                   : settings.fontColor,
             }}
           >
-            <div ref={readingRef} className={pageMode ? "noon-page-spread noon-selectable" : "noon-reader-text noon-selectable"} onContextMenu={e=>e.preventDefault()} onTouchStart={e=>{if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={()=>setPinchStart(null)} onTouchCancel={()=>setPinchStart(null)}>
+            <div ref={readingRef} dir="rtl" className={pageMode ? "noon-page-spread noon-selectable" : "noon-reader-text noon-selectable"} onContextMenu={e=>e.preventDefault()} onTouchStart={e=>{if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={()=>setPinchStart(null)} onTouchCancel={()=>setPinchStart(null)}>
             {pageGroups.map(group=><div key={group.page} className={pageMode?"noon-page noon-paper-"+settings.paperStyle:""}>
             {group.items.map((verse) => {
               const isReviewed = markers.review.includes(verse.id);
@@ -1087,7 +1087,6 @@ export function QuranView({
 
         </div>
 
-        <div className={pageMode?"hidden":"w-3 sm:w-5 mushaf-margin-strip shrink-0 border-r border-[#C8A24E]/70"} aria-hidden="true" />
       </div>
 
       {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
@@ -1098,7 +1097,7 @@ export function QuranView({
       </div>}
       {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{toArabicDigits(size)} بكسل</div>}
       <nav aria-label="التنقل في القراءة" className="noon-reader-nav">
-        <button type="button" disabled={firstPage===1} onClick={()=>{changePage(firstPage===2?1:firstPage-(!pageMode||fullPage?1:2));window.scrollTo({top:0});}}>السابق</button>
+        <button type="button" disabled={firstPage===1} onClick={()=>{changePage(firstPage-(!pageMode||fullPage?1:2));window.scrollTo({top:0});}}>السابق</button>
         <div className="noon-inline-zoom" dir="ltr"><button type="button" aria-label="تصغير" onClick={()=>changeSize(Math.max(1,size-1))}>−</button><span aria-label="حجم الخط">{toArabicDigits(size)}</span><button type="button" aria-label="تكبير" onClick={()=>changeSize(size+1)}>+</button></div>
         <button type="button" disabled={shownPages.includes(604)} onClick={()=>{changePage(firstPage+shownPages.length);window.scrollTo({top:0});}}>التالي</button>
       </nav>

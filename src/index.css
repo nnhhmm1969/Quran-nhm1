@@ -99,3 +99,17 @@
 .noon-text-handle:before{content:"";height:13px;width:3px;background:#135d66;position:absolute;top:0;left:calc(50% - 1.5px)}
 .noon-text-handle:after{content:"";height:15px;width:15px;background:#135d66;border:2px solid white;border-radius:50%;position:absolute;top:9px;left:calc(50% - 7.5px);box-shadow:0 1px 3px #0005}
 .noon-context-pair-open .noon-context-main .grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+
+/* Digital reading intentionally has no paper, binding or ornamental page frame. */
+.noon-digital-reader{min-width:0;width:100%;background:transparent}
+.noon-digital-reader .noon-surah-heading{border:0;border-radius:0;padding:6px 0;margin:0 0 10px;border-bottom:1px solid #c8a24e55}
+.noon-digital-reader .noon-page-number{color:inherit;opacity:.65}
+/* Two opposing leaves with a central binding, right-hand page first. */
+.noon-book-frame{background:#6b4a31;border-radius:9px;padding:3px;box-shadow:0 6px 18px #0002;max-width:100%;overflow:hidden}
+.noon-page-spread{direction:rtl;gap:0;position:relative;align-items:stretch}
+.noon-page-spread>.noon-page{position:relative;flex:1 1 0;min-width:0;display:block;overflow-wrap:anywhere;text-align:justify;border-radius:4px;padding:clamp(6px,1.8vw,20px);box-shadow:inset 0 0 0 2px #c8a24e44}
+.noon-page-spread>.noon-page:first-child:not(:only-child){border-left:1px solid #a88c64;border-radius:3px 9px 9px 3px;box-shadow:inset 5px 0 7px -5px #57402780,inset 0 0 0 2px #c8a24e44}
+.noon-page-spread>.noon-page:last-child:not(:only-child){border-right:1px solid #a88c64;border-radius:9px 3px 3px 9px;box-shadow:inset -5px 0 7px -5px #57402780,inset 0 0 0 2px #c8a24e44}
+.noon-page-spread>.noon-page .noon-page-number{margin-top:auto;padding-top:10px}
+.noon-page-spread>.noon-page:only-child{flex:1 1 100%;max-width:720px}
+.dark .noon-book-frame{background:#283e40}

@@ -26,8 +26,6 @@ export function HomeView({ onNavigate, onSettings }: HomeViewProps) {
       <div className="flex items-center justify-between p-4"><span className="font-display-ar text-xl font-bold">القرآن العظيم</span><ArrowLeft size={20}/></div>
     </button>
     <ActionGrid actions={[
-      {label:'القرآن', icon:BookOpen, onClick:()=>onNavigate('quran')},
-      {label:'المصحف الكريم', icon:BookMarked, onClick:()=>onNavigate('mushaf')},
       {label:'البيان الحق للقرآن', icon:BookMarked, onClick:()=>onNavigate('bayan')},
       {label:'المنتدى', icon:MessagesSquare, onClick:()=>onNavigate('forum')},
       {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
@@ -61,8 +59,8 @@ export function QuranHomeView({ onNavigate, onSettings, onResume, onAudio, curre
       </div>
     </div>
     <ActionGrid actions={[
-      {label:'القرآن', icon:BookOpen, detail:'القرآن الرقمي', onClick:()=>onNavigate('quran')},
-      {label:'المصحف الكريم', icon:BookMarked, detail:'تصفح الصفحات', onClick:()=>onNavigate('mushaf')},
+      {label:'القرآن الرقمي', icon:BookOpen, detail:'صفحة إلكترونية واحدة', onClick:()=>onNavigate('quran')},
+      {label:'المصحف الكريم', icon:BookMarked, detail:'كتاب مفتوح بصفحتين', onClick:()=>onNavigate('mushaf')},
       {label:'متابعة القراءة', icon:BookMarked, onClick:onResume},
       {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
       {label:'القرآن بالصوت', icon:Headphones, onClick:onAudio},

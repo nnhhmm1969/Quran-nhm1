@@ -490,7 +490,7 @@ export default function App() {
 
   const resumeReading=()=>{const pos=loadLocalJson("qk_position_v1",{surah:currentSurah,ayah:focusedAyah??1});setCurrentSurah(pos.surah);setFocusedAyah(pos.ayah);setActiveSection("quran");};
   const activeNavTitle =
-    NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
+    activeSection === 'quran' ? 'القرآن الرقمي' : activeSection === 'mushaf' ? 'المصحف الكريم' : NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
 
   return (
     <div className="min-h-screen flex bg-[#F6EFE0] dark:bg-[#0D1A1C] text-[#1A292B] dark:text-[#F1EAE0] transition-colors">
@@ -716,7 +716,7 @@ export default function App() {
       </div>
 
       <nav aria-label="التنقل السريع" className="noon-bottom">
-        {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={section===activeSection?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
+        {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={(section===activeSection||section==="quranHome"&&(activeSection==="quran"||activeSection==="mushaf"))?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
       {/* Global Settings Modal */}

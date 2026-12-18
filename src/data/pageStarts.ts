@@ -4,3 +4,11 @@ export const PAGE_STARTS = [0,7,12,23,31,36,44,55,64,68,76,83,90,95,100,108,112,
 export function pageForIndex(index: number): number {
  let lo=0, hi=PAGE_STARTS.length-1; while(lo<hi){const mid=Math.ceil((lo+hi)/2); if(PAGE_STARTS[mid]<=index)lo=mid; else hi=mid-1;} return lo+1;
 }
+
+// Arabic book: the odd numbered page is on the right, followed by the even page on the left.
+export function readingSpread(page:number,twoPages:boolean):number[]{
+ const n=Math.max(1,Math.min(PAGE_STARTS.length,Math.trunc(page)||1));
+ if(!twoPages)return [n];
+ const first=n%2===1?n:n-1;
+ return [first,first+1].filter(p=>p<=PAGE_STARTS.length);
+}

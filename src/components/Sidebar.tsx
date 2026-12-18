@@ -21,8 +21,6 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { id: 'home', label: 'الصفحة الرئيسية', icon: Home },
   { id: 'quranHome', label: 'القرآن العظيم', icon: BookOpen },
-  { id: 'quran', label: 'القرآن', icon: BookOpen },
-  { id: 'mushaf', label: 'المصحف الكريم', icon: BookMarked },
   { id: 'bayan', label: 'البيان الحق للقرآن', icon: BookMarked },
   { id: 'forum', label: 'المنتدى', icon: MessagesSquare },
   { id: 'notes', label: 'الملاحظات', icon: NotebookPen },
@@ -118,7 +116,7 @@ export function Sidebar({
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto" aria-label="أقسام التطبيق">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = activeSection === item.id;
+            const isActive = activeSection === item.id || (item.id === 'quranHome' && (activeSection === 'quran' || activeSection === 'mushaf'));
             return (
               <button
                 key={item.id}
