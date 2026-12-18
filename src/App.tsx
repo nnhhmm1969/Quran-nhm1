@@ -60,6 +60,8 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsScope,setSettingsScope]=useState<SectionId>('home');
+  const openSettings=(scope:SectionId)=>{setSettingsScope(scope);setSettingsOpen(true);};
   const [audioOnOpen, setAudioOnOpen] = useState(false);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -120,6 +122,8 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', settings.darkMode);
   }, [settings.darkMode]);
+
+  useEffect(()=>{document.documentElement.style.fontSize=settings.uiFontSize+'px';},[settings.uiFontSize]);
 
   // Initial load of Quran, Bayan, and Notes (with offline fallback)
   useEffect(() => {
@@ -506,7 +510,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar with Mobile Menu Button & Settings Gear OUTSIDE Sidebar */}
-        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 bg-[#FBF6E8]/90 dark:bg-[#102124]/90 backdrop-blur-md border-b border-[#C8A24E]/55 flex items-center justify-between gap-4">
+        {activeSection!=='quran'&&activeSection!=='mushaf'&&<header className="sticky top-0 z-30 h-16 px-4 sm:px-6 bg-[#FBF6E8]/90 dark:bg-[#102124]/90 backdrop-blur-md border-b border-[#C8A24E]/55 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -524,13 +528,13 @@ export default function App() {
           {/* Settings Gear Outside Sidebar in Top Header */}
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => openSettings(activeSection)}
             aria-label="الإعدادات"
             className="w-11 h-11 rounded-xl bg-[#EFE4CA] dark:bg-[#183034] border border-[#C8A24E]/75 hover:bg-[#E5D6B3] dark:hover:bg-[#204046] flex items-center justify-center text-[#135D66] dark:text-[#68C7D2] transition-colors cursor-pointer shrink-0"
           >
             <Settings className="w-5 h-5" />
           </button>
-        </header>
+        </header>}
 
         {/* Due Reminder Alert Banner */}
         {activeReminderBanner && (
@@ -574,14 +578,14 @@ export default function App() {
         {/* Active View */}
         <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto pb-28 sm:pb-28">
           {activeSection === 'home' && (
-            <HomeView onNavigate={setActiveSection} onSettings={() => setSettingsOpen(true)} />
+            <HomeView onNavigate={setActiveSection} onSettings={() => openSettings('home')} />
           )}
           {activeSection === 'quranHome' && (
             <QuranHomeView
               onNavigate={setActiveSection}
               onResume={resumeReading}
               onAudio={() => { setAudioOnOpen(true); setActiveSection('quran'); }}
-              onSettings={() => setSettingsOpen(true)}
+              onSettings={() => openSettings('quranHome')}
               currentSurah={currentSurah}
               markers={markers}
               onVerse={(surah, ayah) => { setCurrentSurah(surah); setFocusedAyah(ayah); setActiveSection('quran'); }}
@@ -607,6 +611,7 @@ export default function App() {
               }}
               settings={settings}
               onUpdateSettings={handleUpdateSettings}
+              onOpenReadingSettings={()=>openSettings(activeSection)}
               markers={markers}
               onToggleMarker={handleToggleMarker}
               bayanItems={bayanItems}
@@ -633,6 +638,7 @@ export default function App() {
 
           {activeSection === 'bayan' && (
             <BayanView
+              readingFontSize={settings.bayanFontSize}
               items={bayanItems}
               pdfs={allBayanPdfs}
               forumConfig={bayanForumConfig}
@@ -649,10 +655,11 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'forum' && <ForumView />}
+          {activeSection === 'forum' && <ForumView oldestFirst={settings.forumOldestFirst} />}
 
           {activeSection === 'notes' && (
             <NotesView
+              defaultFilter={settings.notesDefaultFilter}
               notes={notes}
               onAddNote={() =>
                 setNoteModalState({
@@ -685,6 +692,7 @@ export default function App() {
 
           {activeSection === 'ai' && (
             <AiAssistantView
+              showSuggestions={settings.aiShowSuggestions}
               quranLoaded={quranStatus === 'valid'}
               fixedPdfCount={allBayanPdfs.filter((p) => p.isFixedBase).length}
               addedPdfCount={allBayanPdfs.filter((p) => !p.isFixedBase).length}
@@ -697,6 +705,7 @@ export default function App() {
 
           {activeSection === 'search' && (
             <SmartSearchView
+              semanticEnabled={settings.searchSemantic}
               onOpenPdfPage={openPdfPageInBayan}
               quranLoaded={quranStatus === 'valid'}
               verses={verses}
@@ -707,12 +716,14 @@ export default function App() {
       </div>
 
       <nav aria-label="التنقل السريع" className="noon-bottom">
-        {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={section===activeSection?"page":undefined} onClick={()=>section==="settings"?setSettingsOpen(true):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
+        {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={section===activeSection?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
       {/* Global Settings Modal */}
       <SettingsModal
         open={settingsOpen}
+        scope={settingsScope}
+        onScope={setSettingsScope}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}

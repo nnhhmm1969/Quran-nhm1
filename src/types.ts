@@ -56,6 +56,12 @@ export interface ReciterConfig {
 }
 
 export interface AppSettings {
+  uiFontSize: number;
+  bayanFontSize: number;
+  notesDefaultFilter: 'all' | 'note' | 'recording' | 'reminder';
+  forumOldestFirst: boolean;
+  searchSemantic: boolean;
+  aiShowSuggestions: boolean;
   fontSize: number;
   mushafFontSize: number;
   paperStyle: string;

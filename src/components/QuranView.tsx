@@ -1,3 +1,4 @@
+import { ReadingSizeControl } from './ReadingSizeControl';
 import { corpusVerseIds } from '../utils/bayanCorpus';
 import { BayanVerseList } from './BayanVerseList';
 import { PAGE_STARTS, pageForIndex } from '../data/pageStarts';
@@ -21,7 +22,6 @@ import {
   Square,
   Play,
   Pause,
-  RefreshCw,
   FileText,
   ShieldCheck,
 } from 'lucide-react';
@@ -34,7 +34,6 @@ import {
 } from '../utils/quranParser';
 import {
   JUZ_METADATA,
-  SURAH_METADATA,
   getJuzForVerse,
   getSurahMeta,
 } from '../data/mushafMetadata';
@@ -84,6 +83,7 @@ interface QuranViewProps {
   onChangePosition: (surah: number, ayah?: number | null) => void;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onOpenReadingSettings: () => void;
   markers: VerseMarkers;
   onToggleMarker: (type: keyof VerseMarkers, verseId: string) => void;
   bayanItems: BayanItem[];
@@ -138,6 +138,7 @@ export function QuranView({
   onChangePosition,
   settings,
   onUpdateSettings,
+  onOpenReadingSettings,
   markers,
   onToggleMarker,
   bayanItems,
@@ -150,6 +151,8 @@ export function QuranView({
 }: QuranViewProps) {
   const [fullPage, setFullPage] = useState(false);
   const [pinchStart, setPinchStart] = useState<{distance:number,size:number}|null>(null);
+  const size=pageMode?settings.mushafFontSize:settings.fontSize;
+  const changeSize=(n:number)=>{if(Number.isFinite(n)&&n>=1)onUpdateSettings(pageMode?{mushafFontSize:n}:{fontSize:n});};
   const chosenReciter = reciters.find(r=>r.id===settings.selectedReciterId) ?? reciters[0];
   const selectedPage = pageForIndex(Math.max(0, verses.findIndex(v=>v.surah===currentSurah && v.ayah===(focusedAyah??1))));
   const firstPage = fullPage || selectedPage===1 ? selectedPage : selectedPage%2===0 ? selectedPage : selectedPage-1;
@@ -166,13 +169,6 @@ export function QuranView({
     wordIndex: number;
     wordText: string;
   } | null>(null);
-  const [selectedLetter, setSelectedLetter] = useState<{
-    verseId: string;
-    wordIndex: number;
-    letterIndex: number;
-    letterText: string;
-  } | null>(null);
-
   const [contextMenu, setContextMenu] = useState<AyahMenuTarget | null>(null);
   const [bayanPopoverOpen, setBayanPopoverOpen] = useState(false);
   const [activeQuoteModal, setActiveQuoteModal] = useState<MatchedBayanQuote | null>(null);
@@ -709,132 +705,9 @@ export function QuranView({
     void startOrSeekSurahAudio(targetSurah, seekSec, target.verse.ayah);
   };
 
-  const focusedVerseObj =
-    verses.find((v) => v.id === selectedAyahId) ?? surahVerses[0] ?? null;
 
   return (
     <section aria-label="قراءة القرآن الكريم" className={fullPage ? "noon-full-page space-y-3" : "space-y-4"}>
-      {pageMode && <div className="noon-page-controls"><button onClick={()=>changePage(firstPage-(fullPage?1:2))} disabled={firstPage===1}>السابق</button><label>صفحة <input aria-label="رقم الصفحة" type="number" min={1} max={604} value={selectedPage} onChange={e=>changePage(Number(e.target.value)||1)}/></label><button onClick={()=>changePage(firstPage+shownPages.length)} disabled={shownPages.includes(604)}>التالي</button><button onClick={()=>setFullPage(v=>!v)}>{fullPage?"خروج":"ملء الشاشة"}</button><input type="range" aria-label="تكبير المصحف" min={12} max={58} value={settings.mushafFontSize} onChange={e=>onUpdateSettings({mushafFontSize:Number(e.target.value)})}/></div>}
-      {/* Top Mushaf Control Bar */}
-      <div className="rounded-2xl bg-[#FAF3E1] dark:bg-[#132427] border-2 border-[#C8A24E]/80 shadow-sm p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          {/* Surah Selector */}
-          <div className="flex items-center gap-1.5">
-            <label htmlFor="surah-select" className="sr-only">
-              اختر السورة
-            </label>
-            <select
-              id="surah-select"
-              value={currentSurah}
-              onChange={(e) => onChangePosition(Number(e.target.value), 1)}
-              className="h-11 px-3.5 rounded-xl bg-white/90 dark:bg-[#0D1A1C] border border-[#C8A24E] font-display-ar font-bold text-base cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#135D66]"
-            >
-              {SURAH_METADATA.map((s) => (
-                <option key={s.number} value={s.number}>
-                  {toArabicDigits(s.number)}. سورة {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Juz Selector */}
-          <div className="flex items-center gap-1.5">
-            <label htmlFor="juz-select" className="sr-only">
-              اختر الجزء
-            </label>
-            <select
-              id="juz-select"
-              value={currentJuz}
-              onChange={(e) => {
-                const jMeta = JUZ_METADATA.find((j) => j.juz === Number(e.target.value));
-                if (jMeta) onChangePosition(jMeta.startSurah, jMeta.startAyah);
-              }}
-              className="h-11 px-3 rounded-xl bg-white/90 dark:bg-[#0D1A1C] border border-[#C8A24E] text-sm font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#135D66]"
-            >
-              {JUZ_METADATA.map((j) => (
-                <option key={j.juz} value={j.juz}>
-                  {j.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Index Button */}
-          <button
-            type="button"
-            onClick={() => setIndexOpen((v) => !v)}
-            aria-expanded={indexOpen}
-            className={`h-11 px-4 rounded-xl border font-semibold text-sm flex items-center gap-2 transition-colors cursor-pointer ${
-              indexOpen
-                ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
-                : 'bg-[#EBE1CA] dark:bg-[#1C3236] border-[#C8A24E] hover:bg-[#DFD2B4]'
-            }`}
-          >
-            <List className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
-            <span>الفهرس</span>
-          </button>
-
-          {/* Play Synchronized Surah Audio */}
-          <button
-            type="button"
-            onClick={togglePlayPause}
-            className={`h-11 px-4 rounded-xl border font-semibold text-sm flex items-center gap-2 transition-colors cursor-pointer ${
-              audioPlaying && playingSurah === currentSurah
-                ? 'bg-[#135D66] text-white border-[#135D66]'
-                : 'bg-[#EBE1CA] dark:bg-[#1C3236] border-[#C8A24E] hover:bg-[#DFD2B4]'
-            }`}
-          >
-            {audioPlaying && playingSurah === currentSurah ? (
-              <Pause className="w-4 h-4" />
-            ) : (
-              <Volume2 className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
-            )}
-            <span>{audioPlaying && playingSurah === currentSurah ? 'إيقاف مؤقت' : 'استماع'}</span>
-          </button>
-
-          {/* Private local development only */}
-          {canManageQuranText && (<button
-            type="button"
-            onClick={() => setReplaceDrawerOpen((v) => !v)}
-            aria-expanded={replaceDrawerOpen}
-            className={`h-11 px-3.5 rounded-xl border font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition-colors cursor-pointer ${
-              replaceDrawerOpen
-                ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
-                : 'bg-white/80 dark:bg-[#0D1A1C] border-[#C8A24E]/80 hover:bg-[#EFE4CA]'
-            }`}
-          >
-            <RefreshCw className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
-            <span>استبدال النص القرآني</span>
-          </button>)}
-        </div>
-
-        {/* Font Size Tools */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateSettings({ fontSize: Math.max(18, settings.fontSize - 2) })
-            }
-            aria-label="تصغير خط القرآن"
-            dir="ltr"
-            className="w-11 h-11 rounded-xl bg-[#EBE1CA] dark:bg-[#1C3236] border border-[#C8A24E] font-bold text-sm hover:bg-[#DFD2B4] cursor-pointer"
-          >
-            A-
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onUpdateSettings({ fontSize: Math.min(72, settings.fontSize + 2) })
-            }
-            aria-label="تكبير خط القرآن"
-            dir="ltr"
-            className="w-11 h-11 rounded-xl bg-[#EBE1CA] dark:bg-[#1C3236] border border-[#C8A24E] font-bold text-sm hover:bg-[#DFD2B4] cursor-pointer"
-          >
-            A+
-          </button>
-        </div>
-      </div>
-
       {/* Atomic Full Quran Replacement Drawer (Immutable per-ayah protection) */}
       {canManageQuranText && replaceDrawerOpen && (
         <div className="rounded-2xl bg-[#FFF9EC] dark:bg-[#15282B] border-2 border-[#C8A24E] p-4 sm:p-5 space-y-3 shadow-sm">
@@ -1039,46 +912,6 @@ export function QuranView({
         onNavigate={(s, a) => onChangePosition(s, a)}
       />
 
-      {/* Active Verse Quick Marker Bar */}
-      {focusedVerseObj && (
-        <div className="rounded-xl bg-[#FAF3E1]/85 dark:bg-[#132427]/85 border border-[#C8A24E]/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="font-medium text-[#3D4E50] dark:text-[#C5D5D7]">
-            الآية المحددة: سورة {getSurahMeta(focusedVerseObj.surah)?.name} · الآية {toArabicDigits(focusedVerseObj.ayah)}
-            <span className="hidden sm:inline text-[#66787A] dark:text-[#8FA5A8] mr-2">
-              (اضغط على أي آية لعرض الخيارات واقتباسات البيان)
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { key: 'memorized', label: 'حفظ', icon: CheckCircle2 },
-                { key: 'review', label: 'مراجعة', icon: RotateCcw },
-                { key: 'favorite', label: 'مفضلة', icon: Star },
-              ] as const
-            ).map(({ key, label, icon: Icon }) => {
-              const active = markers[key].includes(focusedVerseObj.id);
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onToggleMarker(key, focusedVerseObj.id)}
-                  className={`px-3 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    active
-                      ? key === 'review'
-                        ? 'bg-[#8B1E24] text-white border-[#8B1E24]'
-                        : 'bg-[#135D66] text-white border-[#135D66]'
-                      : 'bg-white/75 dark:bg-[#0D1A1C] border-[#C8A24E]/50 hover:bg-[#EBE1CA]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* Mushaf Page Surface with Thin Turquoise & Gold Margins */}
       <div className={pageMode?"noon-book-frame":"relative rounded-3xl overflow-hidden border-2 border-[#C8A24E] shadow-lg flex"}>
         <div className={pageMode?"hidden":"w-3 sm:w-5 mushaf-margin-strip shrink-0 border-l border-[#C8A24E]/70"} aria-hidden="true" />
@@ -1105,7 +938,7 @@ export function QuranView({
                   : settings.fontColor,
             }}
           >
-            <div className={pageMode ? "noon-page-spread" : ""} onTouchStart={e=>{if(pageMode&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size:settings.mushafFontSize});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);onUpdateSettings({mushafFontSize:Math.max(12,Math.min(58,size))});}}} onTouchEnd={()=>setPinchStart(null)} onTouchCancel={()=>setPinchStart(null)}>
+            <div className={pageMode ? "noon-page-spread" : "noon-reader-text"} onTouchStart={e=>{if(e.touches.length===2){cancelLongPress();const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={()=>setPinchStart(null)} onTouchCancel={()=>setPinchStart(null)}>
             {(pageMode ? pageGroups : [{page:0,items:surahVerses}]).map(group=><div key={group.page} className={pageMode?"noon-page noon-paper-"+settings.paperStyle:""}>
             {group.items.map((verse) => {
               const isReviewed = markers.review.includes(verse.id);
@@ -1239,98 +1072,16 @@ export function QuranView({
             </div>
           </div>
 
-          {/* Selected Word -> Letter+Tashkeel Granular Bar */}
-          {selectedWord && (pageMode || selectedWord.verseId.startsWith(`${currentSurah}:`)) && (
-            <div className="mt-6 p-3.5 rounded-xl bg-white/65 dark:bg-[#0D1A1C]/75 border border-[#C8A24E]/50 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold">تحديد دقيق (الكلمة أو الحرف بتشكيله):</span>
-                <span className="font-quran text-lg px-2 py-0.5 rounded bg-[#EBE1CA] dark:bg-[#1C3236]">
-                  {selectedWord.wordText}
-                </span>
-                <div className="flex flex-wrap items-center gap-1">
-                  {segmentArabicWordLetters(selectedWord.wordText).map((unit, idx) => {
-                    const active =
-                      selectedLetter?.verseId === selectedWord.verseId &&
-                      selectedLetter?.wordIndex === selectedWord.wordIndex &&
-                      selectedLetter?.letterIndex === idx;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() =>
-                          setSelectedLetter({
-                            verseId: selectedWord.verseId,
-                            wordIndex: selectedWord.wordIndex,
-                            letterIndex: idx,
-                            letterText: unit,
-                          })
-                        }
-                        className={`min-w-[30px] h-8 px-1.5 rounded-lg font-quran text-lg border cursor-pointer ${
-                          active
-                            ? 'bg-[#135D66] text-white border-[#135D66]'
-                            : 'bg-white dark:bg-[#132427] border-[#C8A24E]/45'
-                        }`}
-                      >
-                        {unit}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const verseObj = verses.find((v) => v.id === selectedWord.verseId);
-                  if (!verseObj) return;
-                  openOptionsMenu(
-                    {
-                      verse: verseObj,
-                      wordIndex: selectedWord.wordIndex,
-                      wordText: selectedWord.wordText,
-                      letterIndex: selectedLetter?.letterIndex,
-                      letterText: selectedLetter?.letterText,
-                      x: window.innerWidth / 2,
-                      y: window.innerHeight / 2,
-                    },
-                    selectedLetter ? 'letter' : 'word'
-                  );
-                }}
-                className="px-3 py-1.5 rounded-lg bg-[#135D66] text-white font-semibold cursor-pointer"
-              >
-                أدوات الموضع المحدد
-              </button>
-            </div>
-          )}
-
-          {/* Preserved Source / Copyright Footer */}
-          <footer className="mt-10 pt-5 border-t border-[#C8A24E]/45 text-xs text-[#4F6264] dark:text-[#9BB0B2] space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold">
-                نص القرآن الكريم المعتمد ({toArabicDigits(verses.length)} آية · ١١٤ سورة)
-              </span>
-              <a
-                href={ISLAM_SOBHI_SOURCE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[#135D66] dark:text-[#68C7D2] font-semibold hover:underline"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>تلاوات القارئ إسلام صبحي (Way2Quran)</span>
-              </a>
-            </div>
-            {copyrightNotice.length > 0 && (
-              <div className="p-3 rounded-xl bg-white/50 dark:bg-[#0D1A1C]/50 border border-[#C8A24E]/30 space-y-0.5 text-[11px] leading-relaxed">
-                {copyrightNotice.map((line, i) => (
-                  <div key={i}>{line}</div>
-                ))}
-              </div>
-            )}
-          </footer>
         </div>
 
         <div className={pageMode?"hidden":"w-3 sm:w-5 mushaf-margin-strip shrink-0 border-r border-[#C8A24E]/70"} aria-hidden="true" />
       </div>
 
+      {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{toArabicDigits(size)} بكسل</div>}
+      <nav aria-label="التنقل في القراءة" className="noon-reader-nav">
+        <button type="button" disabled={pageMode ? firstPage===1 : currentSurah===1} onClick={()=>{if(pageMode)changePage(firstPage===2?1:firstPage-(fullPage?1:2));else onChangePosition(currentSurah-1,1);window.scrollTo({top:0});}}>السابق</button>
+        <button type="button" disabled={pageMode ? shownPages.includes(604) : currentSurah===114} onClick={()=>{if(pageMode)changePage(firstPage+shownPages.length);else onChangePosition(currentSurah+1,1);window.scrollTo({top:0});}}>التالي</button>
+      </nav>
       {/* Ayah/Word Options Menu + Smaller Attached Bayan Popover ("نافذة أصغر ولاصقة للنافذة نفسها") */}
       {contextMenu && (
         <div
@@ -1372,6 +1123,13 @@ export function QuranView({
                 </button>
               </div>
 
+              {contextMenu.wordText && <div className="mb-2 flex flex-wrap gap-1 items-center" aria-label="تحديد الحرف">
+                <span className="text-xs">الحروف:</span>
+                {segmentArabicWordLetters(contextMenu.wordText).map((unit,idx)=><button key={idx} type="button" aria-pressed={scopeChoice==='letter'&&contextMenu.letterIndex===idx} className="noon-action font-quran" onClick={()=>{setContextMenu({...contextMenu,letterIndex:idx,letterText:unit});setScopeChoice('letter');}}>{unit}</button>)}
+              </div>}
+              <div className="grid grid-cols-3 gap-1 mb-3">
+                {([{key:'memorized',label:'حفظ',icon:CheckCircle2},{key:'review',label:'مراجعة',icon:RotateCcw},{key:'favorite',label:'مفضلة',icon:Star}] as const).map(({key,label,icon:Icon})=><button key={key} type="button" aria-pressed={markers[key].includes(contextMenu.verse.id)} className={'noon-action flex flex-col items-center text-xs '+(markers[key].includes(contextMenu.verse.id)?'bg-[#135D66] text-white':'')} onClick={()=>onToggleMarker(key,contextMenu.verse.id)}><Icon size={16}/>{label}</button>)}
+              </div>
               {/* Scope switcher inside popup */}
               <div className="flex flex-wrap gap-1 mb-3">
                 {(
@@ -1445,6 +1203,36 @@ export function QuranView({
                   <Mic className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
                 </button>
 
+                <button type="button" className="noon-reader-option" onClick={()=>{setContextMenu(null);setBayanPopoverOpen(false);setIndexOpen(true);}}><span>الفهرس والسور والأجزاء</span><List size={16}/></button>
+                <button type="button" className="noon-reader-option" onClick={()=>{setContextMenu(null);setBayanPopoverOpen(false);onOpenReadingSettings();}}><span>إعدادات القراءة</span></button>
+                {pageMode&&<button type="button" className="noon-reader-option" onClick={()=>{setFullPage(v=>!v);setContextMenu(null);setBayanPopoverOpen(false);}}>{fullPage?'خروج من ملء الشاشة':'ملء الشاشة'}</button>}
+                {canManageQuranText&&<button type="button" className="noon-reader-option" onClick={()=>{setContextMenu(null);setReplaceDrawerOpen(true);}}>استبدال النص القرآني</button>}
+                <details className="p-2"><summary className="cursor-pointer text-sm">التكبير والتصغير</summary><ReadingSizeControl size={size} onChange={changeSize}/></details>
+                {pageMode&&<label className="flex justify-between items-center text-sm p-2">الانتقال إلى صفحة<input aria-label="رقم الصفحة" type="number" min={1} max={604} defaultValue={selectedPage} onKeyDown={e=>{if(e.key==='Enter'){changePage(Number(e.currentTarget.value)||1);setContextMenu(null);}}} className="w-20 rounded border p-1"/></label>}
+          {/* Preserved Source / Copyright Footer */}
+          <details className="text-xs text-[#4F6264] dark:text-[#9BB0B2]"><summary className="cursor-pointer">مصادر النص والتلاوة</summary><footer className="pt-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">
+                نص القرآن الكريم المعتمد ({toArabicDigits(verses.length)} آية · ١١٤ سورة)
+              </span>
+              <a
+                href={ISLAM_SOBHI_SOURCE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[#135D66] dark:text-[#68C7D2] font-semibold hover:underline"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>تلاوات القارئ إسلام صبحي (Way2Quran)</span>
+              </a>
+            </div>
+            {copyrightNotice.length > 0 && (
+              <div className="p-3 rounded-xl bg-white/50 dark:bg-[#0D1A1C]/50 border border-[#C8A24E]/30 space-y-0.5 text-[11px] leading-relaxed">
+                {copyrightNotice.map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </div>
+            )}
+          </footer></details>
                 {/* Bayan Option -> Toggles Smaller Attached Ranked Quotes Window */}
                 <button
                   type="button"

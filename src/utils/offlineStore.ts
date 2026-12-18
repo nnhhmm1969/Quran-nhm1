@@ -81,6 +81,12 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  uiFontSize: 16,
+  bayanFontSize: 16,
+  notesDefaultFilter: 'all',
+  forumOldestFirst: false,
+  searchSemantic: true,
+  aiShowSuggestions: true,
   fontSize: 28,
   mushafFontSize: 17,
   paperStyle: "classic",

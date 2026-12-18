@@ -7,6 +7,7 @@ import { searchQuranExact, type SearchMatchItem } from '../utils/searchEngine';
 import { parseVerseQueryReference, toArabicDigits } from '../utils/arabicText';
 
 interface SmartSearchViewProps {
+  semanticEnabled: boolean;
   quranLoaded: boolean;
   verses: QuranVerse[];
   onGoToVerse: (surah: number, ayah: number) => void;
@@ -14,6 +15,7 @@ interface SmartSearchViewProps {
 }
 
 export function SmartSearchView({
+  semanticEnabled,
   quranLoaded,
   verses,
   onGoToVerse,
@@ -47,7 +49,7 @@ export function SmartSearchView({
     // 2. Run thematic/natural language search when query has spaces (and isn't a direct Surah/Ayah ref) or yields no literal matches
     const isDirectRef = Boolean(parseVerseQueryReference(trimmed, SURAH_METADATA));
     const looksNaturalLanguage = (!isDirectRef && trimmed.split(/\s+/).length >= 2) || exact.length === 0;
-    if (looksNaturalLanguage) {
+    if (semanticEnabled && looksNaturalLanguage) {
       await fetchThematicMatches(trimmed, new Set(exact.map((r) => r.id)));
     } else {
       setRelatedResults([]);

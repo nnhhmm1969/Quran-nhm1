@@ -29,6 +29,7 @@ import { SURAH_METADATA, getSurahMeta } from '../data/mushafMetadata';
 import { toArabicDigits } from '../utils/arabicText';
 
 interface BayanViewProps {
+  readingFontSize: number;
   items: BayanItem[];
   pdfs: BayanPdfSummary[];
   forumConfig: BayanForumConfig;
@@ -50,6 +51,7 @@ interface BayanViewProps {
 }
 
 export function BayanView({
+  readingFontSize,
   items,
   pdfs,
   forumConfig,
@@ -700,7 +702,7 @@ export function BayanView({
                 جاري تحميل محتوى الصفحة رقم {toArabicDigits(currentPageNum)}...
               </p>
             ) : pageContentText ? (
-              <p className="text-sm sm:text-base leading-[2] whitespace-pre-line">
+              <p style={{fontSize:readingFontSize}} className="leading-[2] whitespace-pre-line">
                 {pageContentText}
               </p>
             ) : (

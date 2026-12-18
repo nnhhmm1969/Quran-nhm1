@@ -56,7 +56,7 @@ function readPosts(): Post[] {
   }
 }
 
-export function ForumView() {
+export function ForumView({oldestFirst=false}:{oldestFirst?:boolean}) {
   const [posts, setPosts] = useState(readPosts);
   const [filter, setFilter] = useState('الكل');
   const [postBranch, setPostBranch] = useState('القرآن والتدبر');
@@ -65,7 +65,7 @@ export function ForumView() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
-  const visible = posts.filter((post) => filter === 'الكل' || post.branch === filter);
+  const visible = posts.filter((post) => filter === 'الكل' || post.branch === filter); if(oldestFirst)visible.reverse();
 
   function persist(next: Post[]) {
     try {

@@ -1,3 +1,4 @@
+import { ReadingSizeControl } from './ReadingSizeControl';
 import { saveLocalAudio } from '../utils/offlineStore';
 import { SURAH_METADATA } from '../data/mushafMetadata';
 import { useState } from 'react';
@@ -13,12 +14,14 @@ import {
   UserCheck,
   Palette,
 } from 'lucide-react';
-import type { AppSettings, ReciterConfig } from '../types';
+import type { AppSettings, ReciterConfig, SectionId } from '../types';
 import { ColorPickerModal } from './ColorPickerModal';
 import { toArabicDigits } from '../utils/arabicText';
 
 interface SettingsModalProps {
   open: boolean;
+  scope: SectionId;
+  onScope: (scope: SectionId) => void;
   onClose: () => void;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
@@ -33,6 +36,7 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   open,
+  scope, onScope,
   onClose,
   settings,
   onUpdateSettings,
@@ -51,6 +55,10 @@ export function SettingsModal({
   const [newReciterTemplate, setNewReciterTemplate] = useState('');
 
   if (!open) return null;
+  const general=scope==='home';
+  const reading=['quranHome','quran','mushaf'].includes(scope);
+  const labels:Record<SectionId,string>={home:'الإعدادات العامة',quranHome:'إعدادات القرآن العظيم',quran:'إعدادات القرآن',mushaf:'إعدادات المصحف الكريم',bayan:'إعدادات البيان',forum:'إعدادات المنتدى',notes:'إعدادات الملاحظات',ai:'إعدادات الذكاء الاصطناعي',search:'إعدادات البحث'};
+
 
   const handleCreateReciter = (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +85,7 @@ export function SettingsModal({
           <div className="flex items-center justify-between pb-3 mb-5 border-b border-[#C8A24E]/40">
             <div className="flex items-center gap-2.5">
               <Settings className="w-5 h-5 text-[#135D66] dark:text-[#57B8C4]" />
-              <h2 className="text-xl font-bold font-display-ar">الإعدادات</h2>
+              <h2 className="text-xl font-bold font-display-ar">{labels[scope]}</h2>
             </div>
             <button
               type="button"
@@ -90,60 +98,24 @@ export function SettingsModal({
           </div>
 
           <div className="space-y-5">
-            {/* 1. Font Size */}
-            <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40">
-              <div className="flex items-center justify-between mb-3">
-                <span className="font-semibold">حجم خط القرآن</span>
-                <span className="text-sm text-[#5A6B6D] dark:text-[#A3B8BA] tabular-nums-ar">
-                  {toArabicDigits(settings.fontSize)} بكسل
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({ fontSize: Math.max(18, settings.fontSize - 2) })
-                  }
-                  aria-label="تصغير الخط"
-                  dir="ltr"
-                  className="w-11 h-11 rounded-xl bg-[#EBE1CA] dark:bg-[#1C3236] border border-[#C8A24E]/60 font-bold text-sm hover:bg-[#DFD2B4] dark:hover:bg-[#254045] cursor-pointer shrink-0"
-                >
-                  A-
-                </button>
-                <input
-                  type="range"
-                  min={18}
-                  max={72}
-                  value={settings.fontSize}
-                  onChange={(e) => onUpdateSettings({ fontSize: Number(e.target.value) })}
-                  aria-label="شريط حجم الخط"
-                  className="flex-1 accent-[#135D66] cursor-pointer"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateSettings({ fontSize: Math.min(72, settings.fontSize + 2) })
-                  }
-                  aria-label="تكبير الخط"
-                  dir="ltr"
-                  className="w-11 h-11 rounded-xl bg-[#EBE1CA] dark:bg-[#1C3236] border border-[#C8A24E]/60 font-bold text-sm hover:bg-[#DFD2B4] dark:hover:bg-[#254045] cursor-pointer shrink-0"
-                >
-                  A+
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-3">
-              <h3 className="font-bold">إعدادات المصحف الكريم والألوان</h3>
-              <label className="flex justify-between">حجم خط صفحات المصحف <input type="range" min={12} max={58} value={settings.mushafFontSize} onChange={e=>onUpdateSettings({mushafFontSize:Number(e.target.value)})}/></label>
+            {general ? <>
+              <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط واجهة التطبيق: {toArabicDigits(settings.uiFontSize)}</label><input type="range" min={14} max={20} value={settings.uiFontSize} onChange={e=>onUpdateSettings({uiFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>
+            </> : <div className="flex items-center justify-between gap-2 text-sm"><span>الوضع الليلي وحجم الواجهة والتنزيل تتبع الإعدادات العامة.</span><button onClick={()=>onScope('home')} className="noon-action shrink-0">العامة</button></div>}
+            {reading && <>
+            {scope!=='mushaf'&&<div className="p-4 rounded-xl border border-[#C8A24E]/40"><ReadingSizeControl size={settings.fontSize} onChange={fontSize=>onUpdateSettings({fontSize})} label="حجم خط القرآن الرقمي (بكسل)"/></div>}
+            {scope!=='quran'&&<div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-3"><ReadingSizeControl size={settings.mushafFontSize} onChange={mushafFontSize=>onUpdateSettings({mushafFontSize})} label="حجم خط المصحف (بكسل)"/>
               <label className="flex justify-between">زخرفة الورقة <select value={settings.paperStyle} onChange={e=>onUpdateSettings({paperStyle:e.target.value})}><option value="classic">ذهبية</option><option value="floral">مزخرفة</option><option value="plain">سادة</option></select></label>
-              <label className="flex justify-between">لون أسماء الله <input type="color" value={settings.divineColor} onChange={e=>onUpdateSettings({divineColor:e.target.value})}/></label>
+            </div>}
+            <div className="p-4 rounded-xl border border-[#C8A24E]/40"><label className="flex justify-between">لون أسماء الله <input type="color" value={settings.divineColor} onChange={e=>onUpdateSettings({divineColor:e.target.value})}/></label>
             </div>
-            <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2">
+            </>}
+            {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط قراءة البيان: {toArabicDigits(settings.bayanFontSize)}</label><input aria-label="حجم خط البيان" type="range" min={14} max={32} value={settings.bayanFontSize} onChange={e=>onUpdateSettings({bayanFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>}
+            {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2">
               <label className="font-semibold" htmlFor="bayan-owner-key">مفتاح إدارة البيان (للمالك فقط)</label>
               <input id="bayan-owner-key" type="password" autoComplete="off" className="w-full border rounded p-2" defaultValue={sessionStorage.getItem("qk_bayan_admin_session")??""} onChange={e=>sessionStorage.setItem("qk_bayan_admin_session",e.target.value)} placeholder="مفتاح الإدارة الذي ضبطته على الخادم"/>
               <p className="text-xs">يبقى المفتاح في جلسة المتصفح الحالية، ولا يحفظ في المستودع.</p>
-            </div>
+            </div>}
+            {reading && <>
             {/* 2. Font Color */}
             <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 flex items-center justify-between gap-3">
               <div>
@@ -169,6 +141,8 @@ export function SettingsModal({
               </div>
             </div>
 
+            </>}
+            {general && <>
             {/* 3. Night Mode */}
             <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -197,6 +171,8 @@ export function SettingsModal({
               </button>
             </div>
 
+            </>}
+            {reading && <>
             {/* 4. Highlight Waqf Marks */}
             <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 flex items-center justify-between">
               <div>
@@ -223,6 +199,8 @@ export function SettingsModal({
               </button>
             </div>
 
+            </>}
+            {general && <>
             {/* 5. Offline Reading after Downloading Content */}
             <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 space-y-3">
               <div className="flex items-center justify-between">
@@ -276,6 +254,8 @@ export function SettingsModal({
               </button>
             </div>
 
+            </>}
+            {reading && <>
             {/* 6. Default Reciter & Add Reciters */}
             <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 space-y-3">
               <div className="flex items-center justify-between">
@@ -349,6 +329,12 @@ export function SettingsModal({
                 </form>
               )}
             </div>
+            </>}
+            {scope==='notes'&&<label className="block p-4 rounded-xl border border-[#C8A24E]/40">عرض الملاحظات عند فتح القسم<select value={settings.notesDefaultFilter} onChange={e=>onUpdateSettings({notesDefaultFilter:e.target.value as AppSettings['notesDefaultFilter']})} className="w-full border rounded p-2 mt-2"><option value="all">الكل</option><option value="note">الملاحظات</option><option value="recording">التسجيلات</option><option value="reminder">التذكيرات</option></select></label>}
+            {scope==='forum'&&<label className="flex items-center justify-between p-4 rounded-xl border border-[#C8A24E]/40">عرض المواضيع الأقدم أولًا<input type="checkbox" checked={settings.forumOldestFirst} onChange={e=>onUpdateSettings({forumOldestFirst:e.target.checked})}/></label>}
+            {scope==='search'&&<label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-[#C8A24E]/40">البحث الموضوعي عند توفر الخادم<input type="checkbox" checked={settings.searchSemantic} onChange={e=>onUpdateSettings({searchSemantic:e.target.checked})}/></label>}
+            {scope==='ai'&&<label className="flex items-center justify-between p-4 rounded-xl border border-[#C8A24E]/40">عرض الأسئلة المقترحة<input type="checkbox" checked={settings.aiShowSuggestions} onChange={e=>onUpdateSettings({aiShowSuggestions:e.target.checked})}/></label>}
+            {general&&<div className="space-y-2"><h3 className="font-bold">إعدادات الأقسام</h3>{(['quranHome','quran','mushaf','bayan','forum','notes','search','ai'] as SectionId[]).map(section=><button key={section} type="button" className="noon-action w-full text-right" onClick={()=>onScope(section)}>{labels[section]}</button>)}</div>}
           </div>
         </div>
       </div>

@@ -14,6 +14,7 @@ import { getSurahMeta } from '../data/mushafMetadata';
 import { toArabicDigits } from '../utils/arabicText';
 
 interface NotesViewProps {
+  defaultFilter: 'all' | 'note' | 'recording' | 'reminder';
   notes: NoteItem[];
   onAddNote: () => void;
   onAddRecording: () => void;
@@ -55,6 +56,7 @@ function downloadIcsReminder(note: NoteItem) {
 }
 
 export function NotesView({
+  defaultFilter,
   notes,
   onAddNote,
   onAddRecording,
@@ -62,7 +64,7 @@ export function NotesView({
   onDeleteNote,
   onGoToLocation,
 }: NotesViewProps) {
-  const [filter, setFilter] = useState<'all' | 'note' | 'recording' | 'reminder'>('all');
+  const [filter, setFilter] = useState<'all' | 'note' | 'recording' | 'reminder'>(defaultFilter);
 
   const writtenNotes = notes.filter((n) => n.kind === 'note');
   const recordings = notes.filter((n) => n.kind === 'recording' || Boolean(n.audioDataUrl));

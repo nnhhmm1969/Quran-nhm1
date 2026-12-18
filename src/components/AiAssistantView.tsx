@@ -35,6 +35,7 @@ interface AssistantMessage {
 }
 
 interface AiAssistantViewProps {
+  showSuggestions: boolean;
   quranLoaded: boolean;
   fixedPdfCount: number;
   addedPdfCount: number;
@@ -51,6 +52,7 @@ const STARTER_PROMPTS = [
 ];
 
 export function AiAssistantView({
+  showSuggestions,
   quranLoaded,
   fixedPdfCount,
   addedPdfCount,
@@ -259,7 +261,7 @@ export function AiAssistantView({
                 اسألني عن أي آية أو مسألة وسيُجيب المساعد حصريًا من قاعدة ملفات البيان (PDF) مع رابط الصفحة للتحقق.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
-                {STARTER_PROMPTS.map((p) => (
+                {showSuggestions && STARTER_PROMPTS.map((p) => (
                   <button
                     key={p}
                     type="button"
