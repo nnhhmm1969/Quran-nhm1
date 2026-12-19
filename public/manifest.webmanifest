@@ -1,1 +1,27 @@
-{"name":"منتديات البشرى الإسلامية والنبأ العظيم","short_name":"البشرى","lang":"ar","dir":"rtl","start_url":"/","scope":"/","display":"standalone","background_color":"#f7f1e2","theme_color":"#135D66","icons":[{"src":"/src/assets/images/mosque_emblem_1796735014726.jpg","sizes":"1024x1024","type":"image/jpeg"}]}
+{
+  "name": "Quran-nhm1",
+  "short_name": "Quran-nhm1",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f1e2",
+  "theme_color": "#135D66",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "id": "/",
+  "description": "القرآن العظيم والبيان والتلاوة والبحث"
+}
