@@ -1,3 +1,4 @@
+import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSeek,downloadSyncedAudio,localSyncedAudio,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
 import { noteCoversVerse, noteHighlight } from '../utils/readingEnhancements';
 import { ReadingSizeControl } from './ReadingSizeControl';
 import { corpusVerseIds } from '../utils/bayanCorpus';
@@ -40,7 +41,6 @@ import {
   getSurahMeta,
 } from '../data/mushafMetadata';
 import {
-  ISLAM_SOBHI_SOURCE_URL,
   ISLAM_SOBHI_SURAH_AUDIO,
 } from '../data/islamSobhiAudio';
 import {
@@ -48,12 +48,6 @@ import {
   toArabicDigits,
   tokenizeAyahWords,
 } from '../utils/arabicText';
-import {
-  buildSurahWordTimeline,
-  findActiveWordAtTime,
-  getDefaultSurahIntroOffset,
-  getSeekTimeForTarget,
-} from '../utils/audioSync';
 import {
   findQuotesForVerse,
   getVerseIdsWithBayanInSurah,
@@ -198,12 +192,13 @@ export function QuranView({
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [audioCurrentTime, setAudioCurrentTime] = useState(0);
-  const [approxSync,setApproxSync]=useState(false);
+  const [syncMode,setSyncMode]=useState<'none'|'words'|'ayahs'>('none');
+  const [recorded,setRecorded]=useState<ReturnType<typeof makeRecordedTimeline>>({words:[],ayahs:[]});
+  const [timingNotice,setTimingNotice]=useState('');
+  const audioGeneration=useRef(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [introOffsetSec, setIntroOffsetSec] = useState(() =>
-    getDefaultSurahIntroOffset(currentSurah)
-  );
+  const [introOffsetSec, setIntroOffsetSec] = useState(0);
   const [playingSurah, setPlayingSurah] = useState<number | null>(null);
 
   const longPressTimerRef = useRef<number | null>(null);
@@ -236,29 +231,18 @@ export function QuranView({
   const activeAyahNumber = focusedAyah ?? surahVerses[0]?.ayah ?? 1;
   const currentJuz = getJuzForVerse(currentSurah, activeAyahNumber);
 
-  const activeSurahAudioMeta = ISLAM_SOBHI_SURAH_AUDIO[currentSurah];
-
-  const effectiveDuration =
-    playingSurah === currentSurah && audioDuration > 0
-      ? audioDuration
-      : activeSurahAudioMeta?.durationSec ?? 0;
-
-  const wordTimeline = useMemo(
-    () =>
-      buildSurahWordTimeline(
-        surahVerses,
-        effectiveDuration,
-        introOffsetSec
-      ),
-    [surahVerses, effectiveDuration, introOffsetSec]
-  );
-
+  const effectiveDuration=audioDuration;
   const activeSyncedWord = useMemo(() => {
-    if (!audioVisible || playingSurah !== currentSurah || chosenReciter?.id !== "islam_sobhi" || !approxSync) return null;
-    if (!audioPlaying && audioCurrentTime <= 0) return null;
-    if(wordTimeline.length&&audioCurrentTime<wordTimeline[0].startSec)return null;
-    return findActiveWordAtTime(wordTimeline, audioCurrentTime);
-  }, [audioVisible, playingSurah, currentSurah, audioPlaying, audioCurrentTime, wordTimeline, chosenReciter?.id,approxSync]);
+    if (!audioVisible || !audioPlaying || syncMode==='none' || chosenReciter?.id!=="islam_sobhi") return null;
+    const time=audioCurrentTime-introOffsetSec;
+    return recordedAtTime(recorded.words,time) ?? recordedAtTime(recorded.ayahs,time);
+  },[audioVisible,audioPlaying,syncMode,recorded,audioCurrentTime,introOffsetSec,chosenReciter?.id]);
+
+  // Keep the current page if it contains the active verse; do not seek or alter playback.
+  useEffect(()=>{
+    if(!activeSyncedWord||pageGroups.some(g=>g.items.some(v=>v.id===activeSyncedWord.verseId)))return;
+    onChangePosition(activeSyncedWord.surah,activeSyncedWord.ayah);
+  },[activeSyncedWord?.verseId]);
 
   // Verse IDs in current surah that have PDF or manual Bayan matches (fetched from server)
   const [verseIdsWithBayan, setVerseIdsWithBayan] = useState<Set<string>>(() => new Set());
@@ -339,7 +323,7 @@ export function QuranView({
   },[selection,size]);
   // Reset intro offset default when surah changes
   useEffect(() => {
-    setIntroOffsetSec(getDefaultSurahIntroOffset(currentSurah));
+    setIntroOffsetSec(0);
   }, [currentSurah]);
 
   // Scroll to focused ayah when navigated from Index, Search, Notes, or AI
@@ -382,7 +366,7 @@ export function QuranView({
     node.addEventListener('touchmove',onMove,{passive:false});return()=>node.removeEventListener('touchmove',onMove);
   },[quranStatus]);
   useEffect(()=>{if(audioOnOpen){setAudioVisible(true);onAudioOpened();}},[audioOnOpen,onAudioOpened]);
-  useEffect(()=>{if(audioRef.current){audioRef.current.pause();audioRef.current=null;setAudioPlaying(false);setAudioCurrentTime(0);setAudioDuration(0);setPlayingSurah(null);}},[settings.selectedReciterId]);
+  useEffect(()=>{audioGeneration.current++;setAudioLoading(false);if(audioRef.current){audioRef.current.pause();audioRef.current=null;setAudioPlaying(false);setAudioCurrentTime(0);setAudioDuration(0);setPlayingSurah(null);}},[settings.selectedReciterId]);
   // Poll smooth word-sync timer while playing
   useEffect(() => {
     if (!audioPlaying) return;
@@ -390,7 +374,7 @@ export function QuranView({
       if (audioRef.current) {
         setAudioCurrentTime(audioRef.current.currentTime);
       }
-    }, 100);
+    }, 65);
     return () => window.clearInterval(id);
   }, [audioPlaying]);
 
@@ -404,6 +388,7 @@ export function QuranView({
   // Cleanup audio on unmount
   useEffect(() => {
     return () => {
+      audioGeneration.current++;
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -432,57 +417,35 @@ export function QuranView({
     }
   };
 
-  const startOrSeekSurahAudio = async (targetSurah: number, seekSeconds = 0, ayah = 1) => {
+  const startOrSeekSurahAudio = async (targetSurah: number, seekSeconds = 0, ayah = 1, targetWord?:number, seekTarget=false) => {
+    const generation=++audioGeneration.current;
     window.dispatchEvent(new Event("qk-reader-audio-start"));
+    if(audioRef.current){audioRef.current.pause();if(audioRef.current.src.startsWith("blob:"))URL.revokeObjectURL(audioRef.current.src);audioRef.current=null;}setAudioPlaying(false);setAudioLoading(true);setAudioVisible(true);setAudioError(null);
     const reciter = reciters.find((r) => r.id === settings.selectedReciterId) ?? reciters[0];
-
     const entry = ISLAM_SOBHI_SURAH_AUDIO[targetSurah];
-    const local = await loadLocalAudio(reciter?.id ?? "islam_sobhi", targetSurah);
+    const saved=await loadLocalAudio(reciter?.id??"islam_sobhi",targetSurah);
     const template = reciter?.audioUrlTemplate;
     const customUrl = template?.replaceAll("{surah3}",String(targetSurah).padStart(3,"0")).replaceAll("{ayah3}",String(ayah).padStart(3,"0")).replaceAll("{surah}",String(targetSurah)).replaceAll("{ayah}",String(ayah));
-    const audioUrl = local ? URL.createObjectURL(local) : reciter?.id === "islam_sobhi" ? entry?.url : customUrl;
-    if (!audioUrl || (!local && !navigator.onLine)) {
-      setAudioError("لا يوجد ملف تلاوة محلي لهذه السورة أو اتصال بالإنترنت.");
-      setAudioVisible(true); setAudioPlaying(false); return;
-    }
-    setApproxSync(!local && reciter?.id==="islam_sobhi");
-    const ayahMode = !local && reciter?.id !== "islam_sobhi" && !!template;
-    if (ayahMode) seekSeconds = 0;
-    setAudioError(null);
-    setAudioVisible(true);
-
-    const isSameLoaded =
-      audioRef.current &&
-      playingSurah === targetSurah &&
-      audioRef.current.src === audioUrl;
-
-    if (isSameLoaded && audioRef.current) {
-      try {
-        audioRef.current.currentTime = Math.max(0, seekSeconds);
-      } catch {
-        // wait until seekable
+    let local=saved;let audioUrl:string|undefined;let sync:ReturnType<typeof makeRecordedTimeline>={words:[],ayahs:[]};let notice='';
+    if(reciter?.id==="islam_sobhi"){
+      const matched=await localSyncedAudio(targetSurah);
+      try{
+        const m=await getRecording(targetSurah);
+        sync=makeRecordedTimeline(verses.filter(v=>v.surah===targetSurah),m);
+        local=matched;audioUrl=matched?undefined:m.url;
+        notice=sync.words.length?'توقيت الكلمات من التسجيل نفسه · MP3Quran'+(m.estimated?' (بعض المواضع تقديرية)':''):sync.ayahs.length?'توقيت الآيات من التسجيل نفسه':'لا تتوفر توقيتات لهذا التسجيل';
+      }catch{
+        local=matched??saved;audioUrl=local?undefined:entry?.url;notice='التوقيت المطابق غير متاح؛ تشغيل دون تظليل تقديري.';
       }
-      setAudioCurrentTime(seekSeconds);
-      audioRef.current.playbackRate = playbackRate;
-      audioRef.current
-        .play()
-        .then(() => {
-          setAudioPlaying(true);
-          setAudioLoading(false);
-        })
-        .catch(() => {
-          setAudioError(`تعذّر بدء التشغيل الصوتي بصوت ${reciter?.name ?? 'إسلام صبحي'}.`);
-          setAudioPlaying(false);
-          setAudioLoading(false);
-        });
-      return;
-    }
-
-    if (audioRef.current) {
-      audioRef.current.pause();
-      if(audioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(audioRef.current.src);
-      audioRef.current = null;
-    }
+      if(!navigator.onLine&&!local&&saved){local=saved;sync={words:[],ayahs:[]};notice='ملف محلي سابق؛ لا تتوفر له توقيتات مطابقة.';}
+      if(seekTarget){const t=recordedSeek(sync,ayah,targetWord);if(t===null){if(generation===audioGeneration.current){setAudioError('لا يتوفر توقيت مطابق للموضع المحدد. يمكنك تشغيل السورة من بدايتها.');setAudioLoading(false);}return;}seekSeconds=Math.max(0,t+introOffsetSec);}
+    }else{audioUrl=customUrl;notice='هذا القارئ لا يملك توقيتات مطابقة بعد.';}
+    if(generation!==audioGeneration.current)return;
+    if(local)audioUrl=URL.createObjectURL(local);
+    if(!audioUrl||(!local&&!navigator.onLine)){setAudioError("لا يوجد ملف تلاوة محلي لهذه السورة أو اتصال بالإنترنت.");setAudioLoading(false);return;}
+    setRecorded(sync);setSyncMode(sync.words.length?'words':sync.ayahs.length?'ayahs':'none');setTimingNotice(notice);
+    const ayahMode = !local && reciter?.id !== "islam_sobhi" && !!template && /\{ayah(?:3)?\}/.test(template);
+    if (ayahMode) seekSeconds=0;
 
     const audio = new Audio(audioUrl);
     audio.preload = 'metadata';
@@ -490,7 +453,7 @@ export function QuranView({
     audioRef.current = audio;
     setPlayingSurah(targetSurah);
     setAudioLoading(true);
-    setAudioDuration(reciter?.id === "islam_sobhi" ? entry?.durationSec ?? 0 : 0);
+    setAudioDuration(0);
     setAudioCurrentTime(seekSeconds);
 
     let appliedInitialSeek = false;
@@ -507,6 +470,7 @@ export function QuranView({
     };
 
     audio.onloadedmetadata = () => {
+      if(generation!==audioGeneration.current)return;
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         setAudioDuration(audio.duration);
       }
@@ -515,21 +479,25 @@ export function QuranView({
     };
 
     audio.oncanplay = () => {
+      if(generation!==audioGeneration.current)return;
       applyInitialSeek();
       setAudioLoading(false);
     };
 
     audio.ontimeupdate = () => {
+      if(generation!==audioGeneration.current)return;
       setAudioCurrentTime(audio.currentTime);
     };
 
     audio.onended = () => {
+      if(generation!==audioGeneration.current)return;
       if (ayahMode && ayah < (getSurahMeta(targetSurah)?.ayahCount ?? 0)) { void startOrSeekSurahAudio(targetSurah,0,ayah+1); return; }
       setAudioPlaying(false);
       setAudioCurrentTime(0);
     };
 
     audio.onerror = () => {
+      if(generation!==audioGeneration.current)return;
       setAudioPlaying(false);
       setAudioLoading(false);
       setAudioError(`تعذّر تحميل التلاوة الصوتية لسورة ${getSurahMeta(targetSurah)?.name ?? targetSurah}.`);
@@ -538,11 +506,13 @@ export function QuranView({
     audio
       .play()
       .then(() => {
+        if(generation!==audioGeneration.current){audio.pause();return;}
         applyInitialSeek();
         setAudioPlaying(true);
         setAudioLoading(false);
       })
       .catch(() => {
+        if(generation!==audioGeneration.current)return;
         setAudioPlaying(false);
         setAudioLoading(false);
         setAudioError(`تعذّر تشغيل الصوت تلقائيًا. اضغط زر التشغيل للمتابعة.`);
@@ -550,6 +520,7 @@ export function QuranView({
   };
 
   const togglePlayPause = () => {
+    if(audioLoading)return;
     if (!audioRef.current || playingSurah !== currentSurah) {
       startOrSeekSurahAudio(currentSurah, 0);
       return;
@@ -566,6 +537,7 @@ export function QuranView({
   };
 
   const stopAudio = () => {
+    audioGeneration.current++;setAudioLoading(false);
     if (audioRef.current) {
       audioRef.current.pause();
       if(audioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(audioRef.current.src);
@@ -700,7 +672,7 @@ export function QuranView({
         const last=wordIndex===undefined?selectableWords.reduce((last,w,i)=>w.verse.id===verse.id?i:last,first):first;
         setRange({anchor:first,end:Math.max(first,last)});
       }
-    },2000);
+    },1500);
 
   };
   const handlePointerMoveCheck=(e:React.PointerEvent)=>{
@@ -764,18 +736,9 @@ export function QuranView({
 
   const handleListenFromMenu = (target: AyahMenuTarget) => {
     const targetSurah = target.verse.surah;
-    const targetTimeline = targetSurah===currentSurah ? wordTimeline : buildSurahWordTimeline(verses.filter(v=>v.surah===targetSurah),ISLAM_SOBHI_SURAH_AUDIO[targetSurah]?.durationSec??0,getDefaultSurahIntroOffset(targetSurah));
-    const seekSec =
-      chosenReciter?.id !== "islam_sobhi" ? 0 : scopeChoice === 'surah'
-        ? 0
-        : getSeekTimeForTarget(
-            targetTimeline,
-            target.verse.ayah,
-            scopeChoice === 'word' || scopeChoice === 'letter' ? target.wordIndex : undefined
-          );
-    setContextMenu(null);
-    setBayanPopoverOpen(false);
-    void startOrSeekSurahAudio(targetSurah, seekSec, target.verse.ayah);
+    const word=scopeChoice==='word'||scopeChoice==='letter'?target.wordIndex:undefined;
+    setContextMenu(null);setBayanPopoverOpen(false);
+    void startOrSeekSurahAudio(targetSurah,0,target.verse.ayah,word,scopeChoice!=='surah');
   };
 
 
@@ -956,7 +919,7 @@ export function QuranView({
                           style={divineStyle}
                           className={`${waqfClass} transition-colors ${inRange?"noon-selected-word":""} ${
                             isSyncedWord
-                              ? 'bg-[#C8A24E]/45 dark:bg-[#C8A24E]/50 text-[#0E4A52] dark:text-[#FFF8E1] rounded-md px-1 shadow-xs'
+                              ? 'bg-[#C8A24E]/45 dark:bg-[#C8A24E]/50 text-[#0E4A52] dark:text-[#FFF8E1] rounded-md shadow-xs'
                               : wordHighlighted
                               ? 'underline decoration-[#C8A24E] decoration-2 underline-offset-8'
                               : ''
@@ -1014,12 +977,12 @@ export function QuranView({
         >
           <div className="flex items-center gap-2">
             <button type="button" className="noon-action" onClick={togglePlayPause} aria-label={audioPlaying?'إيقاف مؤقت':'تشغيل'}>{audioPlaying?<Pause size={18}/>:<Play size={18}/>}</button>
-            <span className="flex-1 text-sm">سورة {getSurahMeta(playingSurah??currentSurah)?.name} · {chosenReciter?.name}</span>
+            <span className="flex-1 text-sm">سورة {getSurahMeta(playingSurah??currentSurah)?.name} · {chosenReciter?.name}{timingNotice&&<small className="block opacity-75">{timingNotice}</small>}</span>
             <button type="button" className="noon-action" aria-expanded={audioExpanded} aria-label="خيارات التلاوة" onClick={()=>setAudioExpanded(v=>!v)}><ChevronDown size={18} style={{transform:audioExpanded?'rotate(180deg)':undefined}}/></button>
             <button type="button" className="noon-action" onClick={stopAudio} aria-label="إيقاف التلاوة"><Square size={16}/></button>
           </div>
           {audioExpanded&&<div className="flex flex-wrap items-center justify-between gap-2">
-            {chosenReciter?.id==="islam_sobhi" && <button className="noon-action" onClick={async()=>{try{const url=ISLAM_SOBHI_SURAH_AUDIO[currentSurah]?.url;if(!url)throw Error();const res=await fetch(url);if(!res.ok)throw Error();await saveLocalAudio(chosenReciter.id,currentSurah,await res.blob());setAudioError("تم حفظ التلاوة على الجهاز");}catch{setAudioError("تعذر التنزيل من المصدر. يمكنك إضافة الملف من الإعدادات.");}}}>تنزيل صوت السورة</button>}
+            {chosenReciter?.id==="islam_sobhi" && <button className="noon-action" onClick={async()=>{try{await downloadSyncedAudio(currentSurah);setAudioError("تم حفظ التلاوة على الجهاز");}catch{setAudioError("تعذر التنزيل من المصدر. يمكنك إضافة الملف من الإعدادات.");}}}>تنزيل صوت السورة</button>}
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -1038,13 +1001,13 @@ export function QuranView({
                     <span>جاري تحميل التلاوة الصوتية...</span>
                   ) : activeSyncedWord ? (
                     <span>
-                      الآية {toArabicDigits(activeSyncedWord.ayah)} · الكلمة التقريبية:{' '}
+                      الآية {toArabicDigits(activeSyncedWord.ayah)} · الكلمة:{' '}
                       <strong className="font-quran text-sm text-[#135D66] dark:text-[#68C7D2]">
                         {activeSyncedWord.word}
                       </strong>
                     </span>
                   ) : (
-                    <span>انقر أي كلمة أو آية للمزامنة والاستماع</span>
+                    <span>{timingNotice||"اختر موضعًا للاستماع"}</span>
                   )}
                 </div>
               </div>
@@ -1071,12 +1034,12 @@ export function QuranView({
 
               {/* Sync Intro Offset Fine-tuner */}
               <div className="flex items-center gap-1 text-[11px] bg-white/70 dark:bg-[#0D1A1C] border border-[#C8A24E]/45 rounded-lg px-2 py-1">
-                <span>ضبط التزامن:</span>
+                <span>معايرة العرض:</span>
                 <button
                   type="button"
-                  onClick={() => setIntroOffsetSec((o) => Math.max(0, +(o - 0.5).toFixed(1)))}
+                  onClick={() => setIntroOffsetSec((o) => Math.max(-3, +(o - 0.1).toFixed(1)))}
                   className="px-1.5 rounded bg-[#EBE1CA] dark:bg-[#1C3236] cursor-pointer"
-                  aria-label="تقديم المزامنة نصف ثانية"
+                  aria-label="تقديم المزامنة عُشر ثانية"
                 >
                   -
                 </button>
@@ -1085,16 +1048,16 @@ export function QuranView({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setIntroOffsetSec((o) => Math.min(20, +(o + 0.5).toFixed(1)))}
+                  onClick={() => setIntroOffsetSec((o) => Math.min(3, +(o + 0.1).toFixed(1)))}
                   className="px-1.5 rounded bg-[#EBE1CA] dark:bg-[#1C3236] cursor-pointer"
-                  aria-label="تأخير المزامنة نصف ثانية"
+                  aria-label="تأخير المزامنة عُشر ثانية"
                 >
                   +
                 </button>
               </div>
 
               <a
-                href={ISLAM_SOBHI_SOURCE_URL}
+                href={RECORDED_SYNC_SOURCE}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-2.5 py-1.5 rounded-lg bg-[#EBE1CA] dark:bg-[#1C3236] border border-[#C8A24E]/50 text-xs font-semibold flex items-center gap-1 hover:underline"
@@ -1305,13 +1268,13 @@ export function QuranView({
                 نص القرآن الكريم المعتمد ({toArabicDigits(verses.length)} آية · ١١٤ سورة)
               </span>
               <a
-                href={ISLAM_SOBHI_SOURCE_URL}
+                href={RECORDED_SYNC_SOURCE}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-[#135D66] dark:text-[#68C7D2] font-semibold hover:underline"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>تلاوات القارئ إسلام صبحي (Way2Quran)</span>
+                <span>تلاوات القارئ إسلام صبحي (MP3Quran)</span>
               </a>
             </div>
             {copyrightNotice.length > 0 && (

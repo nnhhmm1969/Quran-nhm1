@@ -1,3 +1,4 @@
+import {getRecording,localSyncedAudio,downloadSyncedAudio} from '../utils/recordedSync';
 import {useEffect,useRef,useState} from 'react';
 import {Play,Pause,Square,X,Headphones,ChevronDown} from 'lucide-react';
 import {SURAH_METADATA,getSurahMeta} from '../data/mushafMetadata';
@@ -18,12 +19,13 @@ export function AudioLibrary({open,onClose,reciters,reciterId,onReciter,onSettin
    const reciter=reciters.find(r=>r.id===id)??reciters[0];setReciterName(reciter?.name??'إسلام صبحي');
    const a=ref.current;if(!a)return;a.pause();
    try{
-     const local=await loadLocalAudio(reciter?.id??'islam_sobhi',surah);
+     let local=await loadLocalAudio(reciter?.id??'islam_sobhi',surah);let officialUrl=ISLAM_SOBHI_SURAH_AUDIO[surah]?.url;
+     if(reciter?.id==='islam_sobhi'){const synced=await localSyncedAudio(surah);if(synced)local=synced;else if(navigator.onLine){try{officialUrl=(await getRecording(surah)).url;local=null;}catch{}}}
      if(g!==generation.current)return;
      if(urlRef.current)URL.revokeObjectURL(urlRef.current);urlRef.current=null;
      const template=reciter?.surahAudioUrlTemplate??reciter?.audioUrlTemplate;
      const ayahMode=!local&&reciter?.id!=='islam_sobhi'&&!reciter?.surahAudioUrlTemplate&&!!template&&/\{ayah(?:3)?\}/.test(template);
-     const url=local?(urlRef.current=URL.createObjectURL(local)):reciter?.id==='islam_sobhi'?ISLAM_SOBHI_SURAH_AUDIO[surah]?.url:template?.replaceAll('{surah3}',String(surah).padStart(3,'0')).replaceAll('{ayah3}',String(ayah).padStart(3,'0')).replaceAll('{surah}',String(surah)).replaceAll('{ayah}',String(ayah));
+     const url=local?(urlRef.current=URL.createObjectURL(local)):reciter?.id==='islam_sobhi'?officialUrl:template?.replaceAll('{surah3}',String(surah).padStart(3,'0')).replaceAll('{ayah3}',String(ayah).padStart(3,'0')).replaceAll('{surah}',String(surah)).replaceAll('{ayah}',String(ayah));
      if(!url||(!local&&!navigator.onLine))throw Error('لا توجد تلاوة محفوظة لهذه السورة. حمّلها أولًا أو اتصل بالإنترنت.');
      a.src=url;a.preload='metadata';
      a.onended=()=>{if(g!==generation.current)return;if(ayahMode&&ayah<(getSurahMeta(surah)?.ayahCount??0))void play(surah,ayah+1,id);else if(surah<114)void play(surah+1,1,id);else stop();};
@@ -39,7 +41,7 @@ export function AudioLibrary({open,onClose,reciters,reciterId,onReciter,onSettin
  };
  useEffect(()=>{const f=()=>{if(ref.current&&!ref.current.paused)pause();};window.addEventListener('qk-reader-audio-start',f);return()=>{window.removeEventListener('qk-reader-audio-start',f);ref.current?.pause();if(urlRef.current)URL.revokeObjectURL(urlRef.current);};},[]);
  const toggle=()=>{if(!ref.current)return;if(playing)pause();else if(ref.current.getAttribute('src')){window.dispatchEvent(new Event('qk-library-audio-start'));void ref.current.play().catch(()=>setError('تعذّر استئناف الصوت.'));}else if(current)void play(current);};
- const downloadSurah=async(s:number)=>{setDownload(s);setError('');try{const url=ISLAM_SOBHI_SURAH_AUDIO[s]?.url;if(!url||reciterId!=='islam_sobhi')throw Error('يمكن إضافة ملف القارئ من الإعدادات.');const r=await fetch(url);if(!r.ok)throw Error('تعذّر التنزيل');await saveLocalAudio(reciterId,s,await r.blob());setError('تم حفظ سورة '+getSurahMeta(s)?.name+' على الجهاز.');}catch(e){setError(e instanceof Error?e.message:'تعذر التنزيل');}finally{setDownload(null);}};
+ const downloadSurah=async(s:number)=>{setDownload(s);setError('');try{if(reciterId!=='islam_sobhi')throw Error('يمكن إضافة ملف القارئ من الإعدادات.');await downloadSyncedAudio(s);setError('تم حفظ سورة '+getSurahMeta(s)?.name+' على الجهاز.');}catch(e){setError(e instanceof Error?e.message:'تعذر التنزيل');}finally{setDownload(null);}};
  const bar=current!==null&&<div className="noon-audio-mini rounded-xl border border-[#C8A24E]/60 p-2 space-y-2"><div className="flex items-center gap-2"><button className="noon-action" onClick={toggle} aria-label={playing?'إيقاف مؤقت':'تشغيل'}>{playing?<Pause size={18}/>:<Play size={18}/>}</button><div className="flex-1 min-w-0"><strong className="block truncate">سورة {getSurahMeta(current)?.name}</strong><span className="text-xs">{reciterName} · تشغيل متواصل</span></div>{!open&&<button className="noon-action" aria-label="خيارات التلاوة" onClick={()=>setExpanded(v=>!v)}><ChevronDown size={18}/></button>}<button className="noon-action" aria-label="إيقاف" onClick={stop}><Square size={18}/></button></div>{(open||expanded)&&<div className="flex items-center gap-2"><input type="range" aria-label="موضع التشغيل" min={0} max={Math.max(1,duration)} value={Math.min(time,Math.max(1,duration))} onChange={e=>{if(ref.current)ref.current.currentTime=+e.target.value;setTime(+e.target.value);}} className="flex-1 accent-[#135d66]"/><span className="text-xs">{Math.floor(time/60)}:{String(Math.floor(time%60)).padStart(2,'0')}</span><button className="noon-action" disabled={current===114} onClick={()=>void play(current+1)}>التالي</button></div>}{error&&<p role="status" className="text-sm">{error}</p>}</div>;
  return <><audio ref={ref} preload="none" style={{display:'none'}}/>{open?<div className="fixed inset-0 z-[55] bg-[#f7f1e2] dark:bg-[#102124] overflow-auto p-4 pb-20" dir="rtl">
  <header className="sticky top-0 z-10 bg-[#f7f1e2] dark:bg-[#102124] pb-3 space-y-3"><div className="flex justify-between items-center"><h1 className="text-xl font-bold flex gap-2 items-center"><Headphones size={23}/>القرآن بالصوت</h1><button aria-label="إغلاق" className="noon-action" onClick={onClose}><X size={20}/></button></div>
