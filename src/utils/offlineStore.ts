@@ -81,6 +81,9 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  delegationWelcome: true,
+  delegationTips: true,
+  delegationNotifications: false,
   uiFontSize: 16,
   bayanFontSize: 16,
   notesDefaultFilter: 'all',

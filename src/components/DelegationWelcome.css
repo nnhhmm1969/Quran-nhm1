@@ -1,0 +1,25 @@
+.delegation-splash{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2vh,22px);padding:clamp(14px,3vh,30px) 18px;background:radial-gradient(ellipse at 50% 35%,#173b3c,#0c1724 70%);color:#fff9e8;overflow:hidden;text-align:center;isolation:isolate}
+.delegation-brand img{width:clamp(58px,12vh,100px);aspect-ratio:1;object-fit:cover;border:2px solid #c9ac64;border-radius:50%;margin:auto;box-shadow:0 0 25px #bd9c5233}
+.delegation-brand h1{font-size:clamp(32px,7vw,52px);font-weight:700;color:#e9cc82;margin:8px 0 0;line-height:1.25}
+.delegation-brand p{font-size:clamp(17px,4vw,23px);color:#fff6da;margin:2px 0}
+.delegation-people{max-width:660px;width:100%;max-height:54vh;display:flex;flex-direction:column;align-items:center;direction:ltr}
+.delegation-people img{max-height:48vh;width:100%;object-fit:contain;animation:delegation-in .55s ease-out}
+.delegation-labels{width:min(100%,580px);display:flex;justify-content:space-around;color:#f1daaa;font-size:15px;font-weight:700}
+.delegation-skip{position:absolute;top:max(15px,env(safe-area-inset-top));left:18px;color:#f0dfb9;border:1px solid #c9ac6466;border-radius:20px;padding:7px 16px;background:#10212a}
+.delegation-enter,.delegation-actions button{background:#e0bd69;color:#182720;border:1px solid #d6bb6e;border-radius:13px;padding:10px 20px;font-weight:700;cursor:pointer}
+.delegation-progress{height:3px;width:100%;position:absolute;bottom:0;background:#e8ca83;transform-origin:right;animation:delegation-timer 5s linear forwards}
+.delegation-consent{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:18px;background:#0009}
+.delegation-consent-card{background:#f7f1e2;color:#1a292b;padding:24px;border-radius:22px;border:2px solid #c8a24e;max-width:400px;text-align:center;display:grid;gap:14px;justify-items:center}
+.delegation-consent-card h2{font-size:1.3rem;font-weight:700}
+.delegation-consent-card p{line-height:1.6}
+.delegation-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.delegation-actions button+button{background:transparent}
+.delegation-toast{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;left:12px;max-width:420px;margin-inline-start:auto;z-index:80;background:#10272d;color:#fff6df;box-shadow:0 8px 25px #0005;border:1px solid #d8ba74;border-radius:18px;display:flex;align-items:center;gap:10px;padding:12px;min-height:116px;animation:delegation-in .25s ease-out}
+.delegation-avatar{flex:0 0 70px;height:100px;background-repeat:no-repeat;background-size:150px 100px;border-radius:10px}
+.delegation-avatar.abu{background-position:left center}.delegation-avatar.hashem{background-position:right center}
+.delegation-message{flex:1;min-width:0;padding-left:17px}.delegation-message strong{color:#e6c77d}.delegation-message p{margin:4px 0;line-height:1.5}
+.delegation-close{position:absolute;left:8px;top:8px;padding:4px;cursor:pointer}
+.delegation-tip-actions{display:flex;gap:7px;flex-wrap:wrap}.delegation-tip-actions button{display:flex;align-items:center;gap:4px;border:1px solid #c9ac6488;border-radius:8px;padding:5px 8px;font-size:13px;color:#f1daaa}
+@keyframes delegation-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes delegation-timer{to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.delegation-people img,.delegation-toast,.delegation-progress{animation:none}}

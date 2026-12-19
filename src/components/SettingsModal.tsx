@@ -1,3 +1,4 @@
+import { DelegationSettings } from './DelegationWelcome';
 import { ReadingSizeControl } from './ReadingSizeControl';
 import { saveLocalAudio } from '../utils/offlineStore';
 import { SURAH_METADATA } from '../data/mushafMetadata';
@@ -99,6 +100,7 @@ export function SettingsModal({
 
           <div className="space-y-5">
             {general ? <>
+              <DelegationSettings settings={settings} onUpdate={onUpdateSettings}/>
               <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط واجهة التطبيق: {toArabicDigits(settings.uiFontSize)}</label><input type="range" min={14} max={20} value={settings.uiFontSize} onChange={e=>onUpdateSettings({uiFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>
             </> : <div className="flex items-center justify-between gap-2 text-sm"><span>الوضع الليلي وحجم الواجهة والتنزيل تتبع الإعدادات العامة.</span><button onClick={()=>onScope('home')} className="noon-action shrink-0">العامة</button></div>}
             {reading && <>

@@ -26,11 +26,12 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-            const files = ['/', '/index.html', '/manifest.webmanifest', '/assets/aistudio/Screenshot_________________Gallery_0812a60d.jpg', ...fs.readdirSync(path.join(distDir,'assets')).filter(f=>fs.statSync(path.join(distDir,'assets',f)).isFile()).map(f=>'/assets/'+f), ...fs.readdirSync(path.join(distAssets,'images')).map(f=>'/src/assets/images/'+f)];
+            const files = ['/', '/index.html', '/preview-data/quran.json', '/manifest.webmanifest', '/assets/aistudio/Screenshot_________________Gallery_0812a60d.jpg', ...fs.readdirSync(path.join(distDir,'assets')).filter(f=>fs.statSync(path.join(distDir,'assets',f)).isFile()).map(f=>'/assets/'+f), ...fs.readdirSync(path.join(distAssets,'images')).map(f=>'/src/assets/images/'+f)];
             const version=createHash('sha256').update(JSON.stringify(files)+fs.readFileSync(path.join(distDir,'index.html'),'utf8')).digest('hex').slice(0,12);
             fs.writeFileSync(path.join(distDir,'sw.js'), `const CACHE='noon-shell-${version}', ASSETS=${JSON.stringify(files)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('noon-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('notificationclick',e=>{e.notification.close();const url=new URL(e.notification.data?.url||'/',self.location.origin);if(url.origin!==self.location.origin)return;e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients=>{for(const client of clients){if('focus' in client){await client.navigate(url.href);return client.focus();}}return self.clients.openWindow(url.href);}));});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/'))return;if(u.pathname.startsWith('/bayan-data/')){e.respondWith(caches.open('bayan-corpus-2005-2026-v1').then(async c=>{const hit=await c.match(u.pathname);if(hit)return hit;const res=await fetch(e.request);if(res.ok&&res.status===200)await c.put(u.pathname,res.clone()).catch(()=>{});return res;}));return;}if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match('/index.html')));return;}if(ASSETS.includes(u.pathname))e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));});`);
           }
         },

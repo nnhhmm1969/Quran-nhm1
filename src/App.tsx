@@ -47,6 +47,7 @@ import { SmartSearchView } from './components/SmartSearchView';
 import { ForumView } from './components/ForumView';
 import { SettingsModal } from './components/SettingsModal';
 import { NoteEditorModal } from './components/NoteEditorModal';
+import { DelegationWelcome } from './components/DelegationWelcome';
 import { AudioRecorderModal } from './components/AudioRecorderModal';
 
 function bayanAdminFetch(url:string,init:RequestInit){
@@ -147,7 +148,7 @@ export default function App() {
         }
 
         if (!(privateDevelopment && customText) || !(await readApprovedCache())) {
-        const res = await fetch('/api/quran');
+        const res = await fetch('/preview-data/quran.json');
         const data = await res.json();
         if (cancelled) return;
 
@@ -186,36 +187,7 @@ export default function App() {
         }
       }
 
-      // Sync Bayan items, indexed PDFs, and Forum config from server
-      try {
-        const [bayanRes, pdfsRes, cfgRes] = await Promise.all([
-          fetch('/api/bayan'),
-          fetch('/api/bayan/pdfs'),
-          fetch('/api/bayan/config'),
-        ]);
-        if (bayanRes.ok) {
-          const data = await bayanRes.json();
-          if (!cancelled && Array.isArray(data.items)) {
-            setBayanItems(data.items);
-            saveLocalBayan(data.items);
-          }
-        }
-        if (pdfsRes.ok) {
-          const data = await pdfsRes.json();
-          if (!cancelled && Array.isArray(data.pdfs)) {
-            setBayanPdfs(data.pdfs);
-          }
-        }
-        if (cfgRes.ok) {
-          const data = await cfgRes.json();
-          if (!cancelled && data.config) {
-            setBayanForumConfig(data.config);
-          }
-        }
-      } catch {
-        // Keep localStorage copy offline
-      }
-
+      // This standalone preview retains local Bayan and notes; live integrations require the server.
 
     }
 
@@ -377,24 +349,13 @@ export default function App() {
     sourceUrl: string;
     location: TextLocationRef;
   }) => {
-    const res = await bayanAdminFetch('/api/bayan', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error((await res.json()).error || 'تعذّر حفظ البيان');
-    const data = await res.json();
-    const next = [data.item as BayanItem, ...bayanItems];
-    setBayanItems(next);
-    saveLocalBayan(next);
+    const now=new Date().toISOString();
+    const item:BayanItem={...payload,id:crypto.randomUUID(),createdAt:now,updatedAt:now};
+    const next=[item,...bayanItems];setBayanItems(next);saveLocalBayan(next);
+
   };
 
-  const handleDeleteBayan = async (id: string) => {
-    const res = await bayanAdminFetch(`/api/bayan/${id}`,{method:"DELETE"});
-    if(!res.ok){window.alert((await res.json().catch(()=>({}))).error||"تعذر حذف البيان");return;}
-    const next=bayanItems.filter(b=>b.id!==id);setBayanItems(next);saveLocalBayan(next);
-  };
-
+  const handleDeleteBayan=async(id:string)=>{const next=bayanItems.filter(b=>b.id!==id);setBayanItems(next);saveLocalBayan(next);};
   const refreshBayanPdfsList = async () => {
     const pdfsRes = await fetch('/api/bayan/pdfs');
     if (pdfsRes.ok) {
@@ -410,30 +371,8 @@ export default function App() {
     customTitle?: string,
     isFixedBase = false
   ): Promise<BayanPdfSummary> => {
-    const base64Data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result ?? ''));
-      reader.onerror = () => reject(new Error('تعذّر قراءة ملف PDF.'));
-      reader.readAsDataURL(file);
-    });
+    throw new Error("رفع ملفات PDF وفهرستها يحتاج إلى خادم التطبيق، وهو غير متاح في المعاينة.");
 
-    const res = await bayanAdminFetch('/api/bayan/pdfs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fileName: file.name,
-        title: customTitle || '',
-        base64Data,
-        isFixedBase,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'تعذّر رفع وفهرسة ملف PDF.');
-    }
-    const created = data.pdf as BayanPdfSummary;
-    await refreshBayanPdfsList();
-    return created;
   };
 
   const handleToggleFixedPdf = async (id: string, isFixedBase: boolean) => {
@@ -460,20 +399,8 @@ export default function App() {
     setBayanPdfs((prev) => prev.filter((p) => p.id !== id));
   };
 
-  const handleSaveForumConfig = async (config: BayanForumConfig) => {
-    try {
-      const res = await bayanAdminFetch('/api/bayan/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(config),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.config) setBayanForumConfig(data.config);
-      } else {window.alert((await res.json().catch(()=>({}))).error || 'تعذر حفظ الإعدادات');}
-    } catch {
-      window.alert('تعذر الاتصال بالخادم');
-    }
+  const handleSaveForumConfig = async (_config: BayanForumConfig) => {
+    window.alert("مزامنة موسوعة البيان تحتاج إلى خادم التطبيق.");
   };
 
   const openPdfPageInBayan = (pdfId: string, pageNumber: number) => {
@@ -489,6 +416,11 @@ export default function App() {
   };
 
   const resumeReading=()=>{const pos=loadLocalJson("qk_position_v1",{surah:currentSurah,ayah:focusedAyah??1});setCurrentSurah(pos.surah);setFocusedAyah(pos.ayah);setActiveSection("quran");};
+  useEffect(()=>{
+    const target=new URLSearchParams(window.location.search).get('delegation');
+    if(target==='verse'){setCurrentSurah(13);setFocusedAyah(28);setActiveSection('quran');}
+    if(target){const url=new URL(window.location.href);url.searchParams.delete('delegation');window.history.replaceState(null,'',url);}
+  },[]);
   const activeNavTitle =
     activeSection === 'quran' ? 'القرآن الرقمي' : activeSection === 'mushaf' ? 'المصحف الكريم' : NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
 
@@ -535,6 +467,7 @@ export default function App() {
             <Settings className="w-5 h-5" />
           </button>
         </header>}
+        {activeSection!=='quran'&&activeSection!=='mushaf'&&<div className="text-center text-xs px-2 py-1 bg-[#135D66]/10">Quran-nhm1 — معاينة مستقلة · خدمات الخادم والذكاء غير مفعّلة</div>}
 
         {/* Due Reminder Alert Banner */}
         {activeReminderBanner && (
@@ -719,6 +652,7 @@ export default function App() {
         {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={(section===activeSection||section==="quranHome"&&(activeSection==="quran"||activeSection==="mushaf"))?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
+      <DelegationWelcome settings={settings} onUpdate={handleUpdateSettings} section={activeSection} blocked={settingsOpen||noteModalState.open||recordingModalState.open} onVerse={()=>navigateToMushaf(13,28)}/>
       {/* Global Settings Modal */}
       <SettingsModal
         open={settingsOpen}

@@ -57,6 +57,9 @@ export interface ReciterConfig {
 }
 
 export interface AppSettings {
+  delegationWelcome: boolean;
+  delegationTips: boolean;
+  delegationNotifications: boolean;
   uiFontSize: number;
   bayanFontSize: number;
   notesDefaultFilter: 'all' | 'note' | 'recording' | 'reminder';
