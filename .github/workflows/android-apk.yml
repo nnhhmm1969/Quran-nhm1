@@ -26,6 +26,9 @@ jobs:
           npm ci
           npm run lint
           npm test
+          mkdir -p public/preview-data
+          cp data/bayan-quran-source.json public/preview-data/quran.json
+          node -e "const q=JSON.parse(require('fs').readFileSync('public/preview-data/quran.json'));if(q.status!=='valid'||q.verses?.length!==6236||new Set(q.verses.map(v=>v.surah)).size!==114)throw Error('Approved Quran source invalid');console.log('Verified 114 surahs and 6236 ayahs')"
           npm run build
           test -s dist/index.html
           test -s dist/preview-data/quran.json
