@@ -476,7 +476,7 @@ export default function App() {
             <Settings className="w-5 h-5" />
           </button>
         </header>}
-        {activeSection!=='quran'&&activeSection!=='mushaf'&&<div className="text-center text-xs px-2 py-1 bg-[#135D66]/10">Quran-nhm1 — الإصدار 1.0 · خدمات الخادم والذكاء عبر الإنترنت غير مفعّلة</div>}
+        {activeSection!=='quran'&&activeSection!=='mushaf'&&<div className="text-center text-xs px-2 py-1 bg-[#135D66]/10">Quran-nhm1 — نسخة التطوير الخاصة · خدمات الخادم والذكاء عبر الإنترنت غير مفعّلة</div>}
 
         {/* Due Reminder Alert Banner */}
         {activeReminderBanner && (
