@@ -1,0 +1,55 @@
+name: Build Quran-nhm1 Android APK
+on:
+  push:
+    branches: [android-release]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build and verify complete web assets
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+          test -s dist/index.html
+          test -s dist/preview-data/quran.json
+          test "$(find dist/bayan-data -name 'bayanat_for_*.pdf' | wc -l)" -eq 22
+          mkdir -p android/app/src/main/assets android/app/src/main/res/drawable
+          cp -a dist/. android/app/src/main/assets/
+          cp dist/icons/icon-512.png android/app/src/main/res/drawable/app_icon.png
+      - name: Assemble unsigned release
+        run: |
+          cd android
+          gradle --no-daemon :app:assembleRelease :app:assembleDebug
+      - name: Collect Android packages and signing utility
+        run: |
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk artifacts/Quran-nhm1-unsigned.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/Quran-nhm1-test.apk
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SIGNER="$(find "$SDK/build-tools" -path '*/lib/apksigner.jar' | sort -V | tail -1)"
+          test -s "$SIGNER"
+          cp "$SIGNER" artifacts/apksigner.jar
+          java -jar artifacts/apksigner.jar verify --verbose artifacts/Quran-nhm1-test.apk
+          unzip -l artifacts/Quran-nhm1-unsigned.apk | grep 'assets/preview-data/quran.json'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quran-nhm1-android-build
+          path: artifacts/
+          retention-days: 30
