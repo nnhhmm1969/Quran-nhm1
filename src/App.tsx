@@ -1,3 +1,4 @@
+import { AudioLibrary } from './components/AudioLibrary';
 import { getCorpusManifest, isCorpusPdf, BAYAN_FORUM_URL } from './utils/bayanCorpus';
 import { useEffect, useMemo, useState } from 'react';
 import { Menu, Settings, Bell, X, BookOpen, Search, NotebookPen, BookMarked, Volume2 } from 'lucide-react';
@@ -64,6 +65,7 @@ export default function App() {
   const [settingsScope,setSettingsScope]=useState<SectionId>('home');
   const openSettings=(scope:SectionId)=>{setSettingsScope(scope);setSettingsOpen(true);};
   const [audioOnOpen, setAudioOnOpen] = useState(false);
+  const [audioLibraryOpen,setAudioLibraryOpen]=useState(false);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [markers, setMarkers] = useState<VerseMarkers>(() => loadMarkers());
@@ -424,8 +426,10 @@ export default function App() {
   const activeNavTitle =
     activeSection === 'quran' ? 'القرآن الرقمي' : activeSection === 'mushaf' ? 'المصحف الكريم' : NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
 
+  const colors={...settings.themeColors,...(['quran','mushaf'].includes(activeSection)?settings.sectionColors?.quranHome:{}),...(activeSection==='home'?{}:settings.sectionColors?.[activeSection])};
+  const palette={'--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{})} as React.CSSProperties;
   return (
-    <div className="min-h-screen flex bg-[#F6EFE0] dark:bg-[#0D1A1C] text-[#1A292B] dark:text-[#F1EAE0] transition-colors">
+    <div style={palette} className={'qk-app min-h-screen flex transition-colors '+(colors.text?'qk-custom-text ':'')+(colors.surface?'qk-custom-surface ':'')+(colors.accent?'qk-custom-accent ':'')+(colors.border?'qk-custom-border ':'')}>
       {/* Right-Side Sidebar (RTL) */}
       <Sidebar
         activeSection={activeSection}
@@ -509,15 +513,15 @@ export default function App() {
         )}
 
         {/* Active View */}
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto pb-28 sm:pb-28">
+        <main className={"flex-1 max-w-6xl w-full mx-auto pb-28 "+(activeSection==="mushaf"||activeSection==="quran"?"px-1.5 py-1 sm:px-3":"p-3 sm:p-6 lg:p-8")}>
           {activeSection === 'home' && (
-            <HomeView onNavigate={setActiveSection} onSettings={() => openSettings('home')} />
+            <HomeView onNavigate={setActiveSection} onSettings={() => openSettings('home')} onAudio={()=>setAudioLibraryOpen(true)} />
           )}
           {activeSection === 'quranHome' && (
             <QuranHomeView
               onNavigate={setActiveSection}
               onResume={resumeReading}
-              onAudio={() => { setAudioOnOpen(true); setActiveSection('quran'); }}
+              onAudio={()=>setAudioLibraryOpen(true)}
               onSettings={() => openSettings('quranHome')}
               currentSurah={currentSurah}
               markers={markers}
@@ -528,6 +532,9 @@ export default function App() {
           {(activeSection === 'quran' || activeSection === 'mushaf') && (
             <QuranView
               pageMode={activeSection === "mushaf"}
+              notes={notes}
+              onExit={()=>setActiveSection('quranHome')}
+              onEditNote={note=>setNoteModalState({open:true,editingNote:note,location:note.location})}
               audioOnOpen={audioOnOpen}
               onAudioOpened={() => setAudioOnOpen(false)}
               quranStatus={quranStatus}
@@ -652,6 +659,7 @@ export default function App() {
         {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={(section===activeSection||section==="quranHome"&&(activeSection==="quran"||activeSection==="mushaf"))?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
+      <AudioLibrary open={audioLibraryOpen} onClose={()=>setAudioLibraryOpen(false)} reciters={reciters} reciterId={settings.selectedReciterId} onReciter={selectedReciterId=>handleUpdateSettings({selectedReciterId})} onSettings={()=>{setAudioLibraryOpen(false);openSettings("quranHome");}}/>
       <DelegationWelcome settings={settings} onUpdate={handleUpdateSettings} section={activeSection} blocked={settingsOpen||noteModalState.open||recordingModalState.open} onVerse={()=>navigateToMushaf(13,28)}/>
       {/* Global Settings Modal */}
       <SettingsModal

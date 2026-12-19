@@ -65,7 +65,8 @@ export function estimateArabicWordWeight(word: string): number {
  * Isti'adha/Bismillah before Ayah 1 when Ayah 1 in text does not contain Bismillah.
  */
 export function getDefaultSurahIntroOffset(surah: number): number {
-  if (surah === 1 || surah === 9) return 0;
+  if (surah === 1) return 3; // Isti’adha, before the first ayah (Bismillah).
+  if (surah === 9) return 0;
   return 4.5;
 }
 

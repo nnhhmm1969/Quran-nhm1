@@ -18,14 +18,16 @@ function ActionGrid({ actions }: { actions: Action[] }) {
 interface HomeViewProps {
   onNavigate: (section: SectionId) => void;
   onSettings: () => void;
+  onAudio?:()=>void;
 }
-export function HomeView({ onNavigate, onSettings }: HomeViewProps) {
+export function HomeView({ onNavigate, onSettings,onAudio }: HomeViewProps) {
   return <section aria-label="الصفحة الرئيسية" className="space-y-4">
     <button type="button" onClick={() => onNavigate('quranHome')} className="w-full overflow-hidden rounded-2xl border-2 border-[#C8A24E]/80 bg-[#135D66] text-white text-right shadow-md cursor-pointer">
       <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="مصحف مفتوح على رحل" className="w-full h-40 sm:h-56 object-cover" />
       <div className="flex items-center justify-between p-4"><span className="font-display-ar text-xl font-bold">القرآن العظيم</span><ArrowLeft size={20}/></div>
     </button>
     <ActionGrid actions={[
+      {label:'القرآن بالصوت', icon:Headphones, onClick:()=>onAudio?.()},
       {label:'البيان الحق للقرآن', icon:BookMarked, onClick:()=>onNavigate('bayan')},
       {label:'المنتدى', icon:MessagesSquare, onClick:()=>onNavigate('forum')},
       {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
@@ -59,8 +61,8 @@ export function QuranHomeView({ onNavigate, onSettings, onResume, onAudio, curre
       </div>
     </div>
     <ActionGrid actions={[
-      {label:'القرآن الرقمي', icon:BookOpen, detail:'صفحة إلكترونية واحدة', onClick:()=>onNavigate('quran')},
-      {label:'المصحف الكريم', icon:BookMarked, detail:'كتاب مفتوح بصفحتين', onClick:()=>onNavigate('mushaf')},
+      {label:'القرآن الرقمي', icon:BookOpen, detail:'نص إلكتروني · صفحة أو صفحتان', onClick:()=>onNavigate('quran')},
+      {label:'المصحف الكريم', icon:BookMarked, detail:'كتاب مفتوح · صفحة أو صفحتان', onClick:()=>onNavigate('mushaf')},
       {label:'متابعة القراءة', icon:BookMarked, onClick:onResume},
       {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
       {label:'القرآن بالصوت', icon:Headphones, onClick:onAudio},

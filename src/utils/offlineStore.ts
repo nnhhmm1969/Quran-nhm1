@@ -81,6 +81,13 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  digitalTwoPages:false,
+  mushafTwoPages:true,
+  digitalSpreadSize:16,
+  mushafSpreadSize:16,
+  themeColors:{},
+  sectionColors:{},
+
   delegationWelcome: true,
   delegationTips: true,
   delegationNotifications: false,

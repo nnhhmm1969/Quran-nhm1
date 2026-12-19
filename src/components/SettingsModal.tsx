@@ -1,3 +1,4 @@
+import { ThemeSettings } from './ThemeSettings';
 import { DelegationSettings } from './DelegationWelcome';
 import { ReadingSizeControl } from './ReadingSizeControl';
 import { saveLocalAudio } from '../utils/offlineStore';
@@ -99,11 +100,14 @@ export function SettingsModal({
           </div>
 
           <div className="space-y-5">
+            <ThemeSettings scope={scope} settings={settings} onUpdate={onUpdateSettings}/>
             {general ? <>
               <DelegationSettings settings={settings} onUpdate={onUpdateSettings}/>
               <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط واجهة التطبيق: {toArabicDigits(settings.uiFontSize)}</label><input type="range" min={14} max={20} value={settings.uiFontSize} onChange={e=>onUpdateSettings({uiFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>
             </> : <div className="flex items-center justify-between gap-2 text-sm"><span>الوضع الليلي وحجم الواجهة والتنزيل تتبع الإعدادات العامة.</span><button onClick={()=>onScope('home')} className="noon-action shrink-0">العامة</button></div>}
             {reading && <>
+            {scope!=='mushaf'&&<div className="p-4 border rounded-xl"><label className="flex justify-between">عرض القرآن الرقمي صفحتين<input type="checkbox" checked={settings.digitalTwoPages} onChange={e=>onUpdateSettings({digitalTwoPages:e.target.checked})}/></label><ReadingSizeControl size={settings.digitalSpreadSize} onChange={digitalSpreadSize=>onUpdateSettings({digitalSpreadSize})} label="حجم خط الصفحتين في القرآن الرقمي"/></div>}
+            {scope!=='quran'&&<div className="p-4 border rounded-xl"><label className="flex justify-between">عرض المصحف صفحتين<input type="checkbox" checked={settings.mushafTwoPages} onChange={e=>onUpdateSettings({mushafTwoPages:e.target.checked})}/></label><ReadingSizeControl size={settings.mushafSpreadSize} onChange={mushafSpreadSize=>onUpdateSettings({mushafSpreadSize})} label="حجم خط الصفحتين في المصحف"/></div>}
             {scope!=='mushaf'&&<div className="p-4 rounded-xl border border-[#C8A24E]/40"><ReadingSizeControl size={settings.fontSize} onChange={fontSize=>onUpdateSettings({fontSize})} label="حجم خط القرآن الرقمي (بكسل)"/></div>}
             {scope!=='quran'&&<div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-3"><ReadingSizeControl size={settings.mushafFontSize} onChange={mushafFontSize=>onUpdateSettings({mushafFontSize})} label="حجم خط المصحف (بكسل)"/>
               <label className="flex justify-between">زخرفة الورقة <select value={settings.paperStyle} onChange={e=>onUpdateSettings({paperStyle:e.target.value})}><option value="classic">ذهبية</option><option value="floral">مزخرفة</option><option value="plain">سادة</option></select></label>

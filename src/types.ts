@@ -56,7 +56,15 @@ export interface ReciterConfig {
   surahAudioUrlTemplate?: string;
 }
 
+export type ThemeColors = { text?:string; background?:string; surface?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string };
 export interface AppSettings {
+  digitalTwoPages: boolean;
+  mushafTwoPages: boolean;
+  digitalSpreadSize: number;
+  mushafSpreadSize: number;
+  themeColors: ThemeColors;
+  sectionColors: Partial<Record<SectionId, ThemeColors>>;
+
   delegationWelcome: boolean;
   delegationTips: boolean;
   delegationNotifications: boolean;
