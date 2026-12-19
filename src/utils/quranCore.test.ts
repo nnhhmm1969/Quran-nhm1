@@ -188,6 +188,12 @@ test('Islam Sobhi audio catalog covers all 114 surahs and word-sync timeline map
     assert.ok(timeline[i].startSec >= timeline[i - 1].startSec);
   }
 
+  const adjusted=buildSurahWordTimeline(surah1,43,3);
+  assert.equal(adjusted[0].startSec,3);
+  assert.deepEqual(adjusted.filter(e=>e.ayah>=4),timeline.filter(e=>e.ayah>=4));
+  assert.equal(adjusted.at(-1)?.endSec,43);
+  for(let i=1;i<adjusted.length;i++)assert.ok(adjusted[i].startSec>=adjusted[i-1].endSec-1e-8);
+
   const seekAyah3 = getSeekTimeForTarget(timeline, 3);
   const activeAtSeek = findActiveWordAtTime(timeline, seekAyah3 + 0.01);
   assert.equal(activeAtSeek?.ayah, 3);

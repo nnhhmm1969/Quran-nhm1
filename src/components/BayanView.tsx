@@ -1,3 +1,4 @@
+import { BayanLibrary } from './BayanLibrary';
 import { corpusPage, isCorpusPdf, corpusPdfUrl } from '../utils/bayanCorpus';
 import { BayanCorpusSearch } from './BayanCorpusSearch';
 import { useEffect, useMemo, useState } from 'react';
@@ -30,6 +31,7 @@ import { toArabicDigits } from '../utils/arabicText';
 
 interface BayanViewProps {
   readingFontSize: number;
+  adminMode:boolean;onExitAdmin:()=>void;onSettings:()=>void;
   items: BayanItem[];
   pdfs: BayanPdfSummary[];
   forumConfig: BayanForumConfig;
@@ -51,7 +53,7 @@ interface BayanViewProps {
 }
 
 export function BayanView({
-  readingFontSize,
+  readingFontSize,adminMode,onExitAdmin,onSettings,
   items,
   pdfs,
   forumConfig,
@@ -67,6 +69,8 @@ export function BayanView({
   onGoToMushaf,
 }: BayanViewProps) {
   // PDF Selection & Paginated Server Reader State
+  const [readerOpen,setReaderOpen]=useState(!!focusedPdfTarget);
+  const [searchOpen,setSearchOpen]=useState(false);
   const [selectedPdfId, setSelectedPdfId] = useState<string>('');
   const [currentPageNum, setCurrentPageNum] = useState<number>(1);
   const [pageJumpInput, setPageJumpInput] = useState<string>('1');
@@ -114,7 +118,7 @@ export function BayanView({
   // Sync active PDF selection and focused page target (from Quran Quote Modal or AI Citation)
   useEffect(() => {
     if (focusedPdfTarget && pdfs.some((p) => p.id === focusedPdfTarget.pdfId)) {
-      setSelectedPdfId(focusedPdfTarget.pdfId);
+      setReaderOpen(true);setSelectedPdfId(focusedPdfTarget.pdfId);
       setCurrentPageNum(focusedPdfTarget.pageNumber);
       setPageJumpInput(String(focusedPdfTarget.pageNumber));
     }
@@ -293,7 +297,11 @@ export function BayanView({
 
   return (
     <section aria-label="البيان" className="space-y-5">
-      <BayanCorpusSearch onOpenPdfPage={(id,page)=>{setSelectedPdfId(id);setCurrentPageNum(page);setPageJumpInput(String(page));setPdfPageSearch('');}} onGoToVerse={(s,a)=>onGoToMushaf(s,a)} canDownload />
+      {!adminMode&&!readerOpen&&!searchOpen&&!focusedLocation&&<BayanLibrary onOpenPdf={(id,page)=>{setReaderOpen(true);setSelectedPdfId(id);setCurrentPageNum(page);setPageJumpInput(String(page));}} onSearch={()=>setSearchOpen(true)} onSettings={onSettings}/>}
+      {!adminMode&&(readerOpen||searchOpen)&&<button className="noon-action" onClick={()=>{setReaderOpen(false);setSearchOpen(false);}}>رجوع إلى قسم البيان</button>}
+      {adminMode&&<button className="noon-action" onClick={onExitAdmin}>إغلاق إدارة المصادر</button>}
+      {(searchOpen||adminMode)&&<BayanCorpusSearch onOpenPdfPage={(id,page)=>{setReaderOpen(true);setSelectedPdfId(id);setCurrentPageNum(page);setPageJumpInput(String(page));setPdfPageSearch('');}} onGoToVerse={(s,a)=>onGoToMushaf(s,a)} canDownload={adminMode} />}
+      {adminMode&&<>
 
       {/* Header Banner */}
       <div className="rounded-2xl bg-[#FAF3E1] dark:bg-[#132427] border-2 border-[#C8A24E]/80 p-5 flex flex-wrap items-center justify-between gap-3">
@@ -582,8 +590,9 @@ export function BayanView({
         )}
       </div>
 
+      </>}
       {/* 3. Paginated Sequential PDF Reader (Loads Pages On Demand from Server) */}
-      {activePdf && (
+      {activePdf && (readerOpen||adminMode) && (
         <div className="rounded-2xl parchment-surface border-2 border-[#C8A24E]/80 p-5 space-y-3">
           {/* Page Controls Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#C8A24E]/35">
@@ -733,7 +742,7 @@ export function BayanView({
       )}
 
       {/* Owner Add Bayan Form */}
-      {showForm && (
+      {adminMode&&showForm && (
         <form
           onSubmit={handleSubmit}
           className="rounded-2xl parchment-surface border-2 border-[#C8A24E] p-5 space-y-3 shadow-sm"
@@ -817,7 +826,7 @@ export function BayanView({
       )}
 
       {/* Manual Bayan List (if any added) */}
-      {visibleItems.length > 0 && (
+      {(adminMode||focusedLocation)&&visibleItems.length > 0 && (
         <div className="space-y-4">
           <h3 className="font-bold text-base px-1">المواد النصية المضافة ({toArabicDigits(visibleItems.length)})</h3>
           {visibleItems.map((item) => {
@@ -837,14 +846,14 @@ export function BayanView({
                       {item.location.ayah ? ` · الآية ${toArabicDigits(item.location.ayah)}` : ''}
                     </p>
                   </div>
-                  <button
+                  {adminMode&&<button
                     type="button"
                     onClick={() => onDeleteItem(item.id)}
                     aria-label={`حذف ${item.title}`}
                     className="w-9 h-9 rounded-lg flex items-center justify-center text-[#9E2A2B] dark:text-[#F28B82] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </button>}
                 </div>
 
                 <p className="text-sm leading-relaxed whitespace-pre-line">{item.text}</p>

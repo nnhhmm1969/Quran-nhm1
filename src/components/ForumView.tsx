@@ -56,7 +56,7 @@ function readPosts(): Post[] {
   }
 }
 
-export function ForumView({oldestFirst=false}:{oldestFirst?:boolean}) {
+function ForumDevelopment({oldestFirst=false}:{oldestFirst?:boolean}) {
   const [posts, setPosts] = useState(readPosts);
   const [filter, setFilter] = useState('الكل');
   const [postBranch, setPostBranch] = useState('القرآن والتدبر');
@@ -197,4 +197,22 @@ export function ForumView({oldestFirst=false}:{oldestFirst?:boolean}) {
       </div>
     </section>
   );
+}
+
+
+const forumLinks = [
+ ['المنتدى الرئيسي','https://nasser-alyamani.org/'],['قسم البيانات','https://nasser-alyamani.org/forumdisplay.php?f=33'],
+ ['تيار النشاط','https://nasser-alyamani.org/activity.php'],['المشاركات الجديدة','https://nasser-alyamani.org/search.php?contenttype=vBForum_Post&do=getnew'],
+ ['مشاركات اليوم','https://nasser-alyamani.org/search.php?contenttype=vBForum_Post&do=getdaily'],['المواضيع','https://nasser-alyamani.org/search.php?contenttype=vBForum_Thread&do=finduser&starteronly=1&userid=4'],
+ ['المشاركات','https://nasser-alyamani.org/search.php?contenttype=vBForum_Post&do=finduser&showposts=1&userid=4'],['قسم البيعة','https://nasser-alyamani.org/forumdisplay.php?28='],['أقسام الترجمة','https://nasser-alyamani.org/forumdisplay.php?19=']
+];
+export function ForumView({oldestFirst=false,onOfflineBayan}:{oldestFirst?:boolean;onOfflineBayan:()=>void}){
+ const [development,setDevelopment]=useState(false);
+ const [saved,setSaved]=useState<Record<string,string>>(()=>{try{return JSON.parse(localStorage.getItem('qk_forum_recent')||'{}')}catch{return {}}});
+ if(development)return <section className="space-y-3"><button className="noon-action" onClick={()=>setDevelopment(false)}>رجوع إلى المنتدى</button><ForumDevelopment oldestFirst={oldestFirst}/></section>;
+ return <section className="space-y-3"><h1 className="font-display-ar font-bold text-2xl">المنتدى</h1>
+ <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{forumLinks.map(([label,url])=><a key={url} href={url} target="_blank" rel="noopener noreferrer" onClick={()=>{const next={...saved,[url]:new Date().toISOString()};setSaved(next);try{localStorage.setItem('qk_forum_recent',JSON.stringify(next))}catch{}}} className="noon-action flex items-center justify-between p-4 min-h-12"><span>{label}</span><span aria-hidden="true">↗</span></a>)}</div>
+ <button className="noon-action w-full" onClick={()=>setDevelopment(true)}>تطوير منتدانا</button>
+ <details className="rounded-xl border border-[#C8A24E]/50 p-3"><summary>آخر الصفحات المفتوحة</summary>{Object.keys(saved).length===0?<p>لم تفتح صفحات بعد.</p>:forumLinks.filter(([,url])=>saved[url]).sort((a,b)=>saved[b[1]].localeCompare(saved[a[1]])).map(([label,url])=><a className="block underline p-2" href={url} target="_blank" rel="noreferrer" key={url}>{label} · {new Date(saved[url]).toLocaleString('ar-SA')}</a>)}<p className="text-sm opacity-75">تُحفظ الروابط محليًا، أما محتوى صفحات المنتدى الخارجية فيعتمد على ذاكرة المتصفح والاتصال.</p><button className="noon-action mt-2" onClick={onOfflineBayan}>قراءة البيان المحمّل دون إنترنت</button></details>
+ </section>;
 }

@@ -1,6 +1,7 @@
 import { ThemeSettings } from './ThemeSettings';
 import { DelegationSettings } from './DelegationWelcome';
 import { ReadingSizeControl } from './ReadingSizeControl';
+import {downloadCorpus} from '../utils/bayanCorpus';
 import { saveLocalAudio } from '../utils/offlineStore';
 import { SURAH_METADATA } from '../data/mushafMetadata';
 import { useState } from 'react';
@@ -22,6 +23,7 @@ import { toArabicDigits } from '../utils/arabicText';
 
 interface SettingsModalProps {
   open: boolean;
+  onManageBayan:()=>void;
   scope: SectionId;
   onScope: (scope: SectionId) => void;
   onClose: () => void;
@@ -37,7 +39,7 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({
-  open,
+  open,onManageBayan,
   scope, onScope,
   onClose,
   settings,
@@ -51,6 +53,9 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [localSurah,setLocalSurah]=useState(1);
   const [audioStatus,setAudioStatus]=useState("");
+  const [bayanDownloading,setBayanDownloading]=useState(false);
+  const [bayanStatus,setBayanStatus]=useState("");
+  async function saveBayan(pdf:boolean){setBayanDownloading(true);try{await downloadCorpus(pdf,(n,t)=>setBayanStatus(n+" / "+t));setBayanStatus("تم الحفظ للاستخدام دون إنترنت.");}catch(e){setBayanStatus(e instanceof Error?e.message:"تعذر التنزيل");}finally{setBayanDownloading(false);}}
   const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const [showAddReciter, setShowAddReciter] = useState(false);
   const [newReciterName, setNewReciterName] = useState('');
@@ -116,10 +121,11 @@ export function SettingsModal({
             </div>
             </>}
             {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط قراءة البيان: {toArabicDigits(settings.bayanFontSize)}</label><input aria-label="حجم خط البيان" type="range" min={14} max={32} value={settings.bayanFontSize} onChange={e=>onUpdateSettings({bayanFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>}
+            {scope==='bayan'&&<div className="p-4 border rounded-xl space-y-2"><strong>البيان دون إنترنت</strong><button className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(false)}>تنزيل النصوص والفهارس</button><button className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(true)}>تنزيل مع ملفات PDF الأصلية</button>{bayanStatus&&<p role="status">{bayanStatus}</p>}</div>}
             {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2">
               <label className="font-semibold" htmlFor="bayan-owner-key">مفتاح إدارة البيان (للمالك فقط)</label>
               <input id="bayan-owner-key" type="password" autoComplete="off" className="w-full border rounded p-2" defaultValue={sessionStorage.getItem("qk_bayan_admin_session")??""} onChange={e=>sessionStorage.setItem("qk_bayan_admin_session",e.target.value)} placeholder="مفتاح الإدارة الذي ضبطته على الخادم"/>
-              <p className="text-xs">يبقى المفتاح في جلسة المتصفح الحالية، ولا يحفظ في المستودع.</p>
+              <button className="noon-action w-full" onClick={()=>{if(sessionStorage.getItem("qk_bayan_admin_session"))onManageBayan();else setAudioStatus("أدخل مفتاح الإدارة أولًا.");}}>إدارة مصادر البيان والقاعدة الثابتة</button>{audioStatus&&<p role="status">{audioStatus}</p>}<p className="text-xs">يبقى المفتاح في جلسة المتصفح الحالية، ولا يحفظ في المستودع.</p>
             </div>}
             {reading && <>
             {/* 2. Font Color */}

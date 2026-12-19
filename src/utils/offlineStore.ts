@@ -84,7 +84,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   digitalTwoPages:false,
   mushafTwoPages:true,
   digitalSpreadSize:16,
-  mushafSpreadSize:16,
+  mushafSpreadSize:10,
   themeColors:{},
   sectionColors:{},
 
@@ -97,8 +97,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   forumOldestFirst: false,
   searchSemantic: true,
   aiShowSuggestions: true,
-  fontSize: 23,
-  mushafFontSize: 23,
+  fontSize: 16,
+  mushafFontSize: 16,
   paperStyle: "classic",
   divineColor: "#9b3242",
   fontColor: '#1A292B',
@@ -134,7 +134,7 @@ export function saveLocalJson<T>(key: string, value: T): void {
 
 export function loadSettings(): AppSettings {
   const settings={ ...DEFAULT_SETTINGS, ...loadLocalJson<Partial<AppSettings>>(KEYS.SETTINGS, {}) };
-  if(!loadLocalJson('qk_size_23_migration',false)){settings.fontSize=23;settings.mushafFontSize=23;saveLocalJson(KEYS.SETTINGS,settings);saveLocalJson('qk_size_23_migration',true);}
+  if(!loadLocalJson('qk_size_16_10_migration',false)){settings.fontSize=16;settings.mushafFontSize=16;settings.digitalSpreadSize=16;settings.mushafSpreadSize=10;saveLocalJson(KEYS.SETTINGS,settings);saveLocalJson('qk_size_16_10_migration',true);}
   return settings;
 }
 

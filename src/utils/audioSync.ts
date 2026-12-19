@@ -65,7 +65,7 @@ export function estimateArabicWordWeight(word: string): number {
  * Isti'adha/Bismillah before Ayah 1 when Ayah 1 in text does not contain Bismillah.
  */
 export function getDefaultSurahIntroOffset(surah: number): number {
-  if (surah === 1) return 3; // Isti’adha, before the first ayah (Bismillah).
+  if (surah === 1) return 3; // Local lead-in correction only; later timings stay unchanged.
   if (surah === 9) return 0;
   return 4.5;
 }
@@ -80,7 +80,8 @@ export function buildSurahWordTimeline(
 ): WordTimingEntry[] {
   if (surahVerses.length === 0 || totalDurationSec <= 0) return [];
 
-  const safeOffset = Math.max(0, Math.min(introOffsetSec, Math.max(0, totalDurationSec * 0.25)));
+  const baseline = surahVerses[0].surah === 1 || surahVerses[0].surah === 9 ? 0 : 4.5;
+  const safeOffset = Math.max(0, Math.min(baseline, totalDurationSec * 0.25));
   const activeDuration = Math.max(1, totalDurationSec - safeOffset);
 
   const rawEntries: Array<{
@@ -139,7 +140,12 @@ export function buildSurahWordTimeline(
     cursor = endSec;
   }
 
-  return timeline;
+  // Correct the introductory passage without shifting the remaining surah.
+  const boundary = timeline.find(e => e.ayah >= 4)?.startSec ?? totalDurationSec;
+  const first = timeline[0].startSec;
+  const delta = Math.min(Math.max(0, Math.min(introOffsetSec,totalDurationSec*.25))-first, Math.max(0,(boundary-first)*.8));
+  const shift = (t:number) => t < boundary && boundary>first ? t+delta*Math.max(0,1-(t-first)/(boundary-first)) : t;
+  return timeline.map(e=>({...e,startSec:shift(e.startSec),endSec:shift(e.endSec)}));
 }
 
 /**

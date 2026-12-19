@@ -108,3 +108,19 @@ export function verifyRecommendedReferences(
 
   return verified;
 }
+
+/** Textual partial, normalized whole-word phrase, and local relevance search. */
+export function searchQuranMode(verses:QuranVerse[],query:string,surahs:SurahMeta[],mode:'partial'|'exact'|'smart'):SearchMatchItem[]{
+ const direct=searchQuranExact(verses,query,surahs);
+ if(mode==='partial'||parseVerseQueryReference(query,surahs))return direct;
+ const needle=stripDiacriticsForSearch(query).trim();
+ if(!needle)return [];
+ if(mode==='exact')return direct.filter(r=>(' '+stripDiacriticsForSearch(r.text)+' ').includes(' '+needle+' '));
+ const stop=new Set(['ما','من','في','عن','على','كيف','آيات','ايات','التي','موضوع']);
+ const terms=[...new Set(needle.split(/\s+/).filter(t=>t.length>1&&!stop.has(t)))];
+ const names=new Map(surahs.map(s=>[s.number,s.name]));
+ if(!terms.length)return direct;
+ return verses.map(v=>({v,score:(v.searchText.includes(needle)?100:0)+terms.filter(t=>v.searchText.includes(t)).length*10}))
+ .filter(x=>x.score>=Math.max(10,Math.ceil(terms.length*.6)*10)).sort((a,b)=>b.score-a.score)
+ .map(({v,score})=>({id:v.id,surah:v.surah,ayah:v.ayah,surahName:names.get(v.surah)??String(v.surah),text:v.text,kind:score>=100?'exact':'related',reason:score<100?'صلة الكلمات محلياً':undefined}));
+}

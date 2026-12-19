@@ -1,9 +1,10 @@
 import { BayanCorpusSearch } from './BayanCorpusSearch';
-import { useState } from 'react';
+import { useState,useEffect } from 'react';
+import {loadLocalJson,saveLocalJson} from '../utils/offlineStore';
 import { Search, Sparkles, BookOpen, AlertCircle } from 'lucide-react';
 import type { QuranVerse } from '../utils/quranParser';
 import { SURAH_METADATA } from '../data/mushafMetadata';
-import { searchQuranExact, type SearchMatchItem } from '../utils/searchEngine';
+import { searchQuranMode, type SearchMatchItem } from '../utils/searchEngine';
 import { parseVerseQueryReference, toArabicDigits } from '../utils/arabicText';
 
 interface SmartSearchViewProps {
@@ -21,10 +22,14 @@ export function SmartSearchView({
   onGoToVerse,
   onOpenPdfPage,
 }: SmartSearchViewProps) {
-  const [query, setQuery] = useState('');
-  const [exactResults, setExactResults] = useState<SearchMatchItem[]>([]);
+  const prior=loadLocalJson<{domain:'quran'|'bayan'|null;mode:'partial'|'exact'|'smart';query:string;results:SearchMatchItem[];searched:boolean}>('qk_search_recent',{domain:null,mode:'partial',query:'',results:[],searched:false});
+  const [domain,setDomain]=useState<'quran'|'bayan'|null>(prior.domain);
+  const [mode,setMode]=useState<'partial'|'exact'|'smart'>(prior.mode);
+  const [query, setQuery] = useState(prior.query);
+  const [exactResults, setExactResults] = useState<SearchMatchItem[]>(prior.results);
   const [relatedResults, setRelatedResults] = useState<SearchMatchItem[]>([]);
-  const [searched, setSearched] = useState(false);
+  const [searched, setSearched] = useState(prior.searched);
+  useEffect(()=>saveLocalJson("qk_search_recent",{domain,mode,query,results:exactResults,searched}),[domain,mode,query,exactResults,searched]);
   const [loadingSemantic, setLoadingSemantic] = useState(false);
   const [semanticError, setSemanticError] = useState<string | null>(null);
 
@@ -43,13 +48,13 @@ export function SmartSearchView({
     }
 
     // 1. Run exact un-diacritized search across all surahs + Surah/Ayah reference parser
-    const exact = searchQuranExact(verses, trimmed, SURAH_METADATA);
+    const exact = searchQuranMode(verses, trimmed, SURAH_METADATA,mode);
     setExactResults(exact);
 
     // 2. Run thematic/natural language search when query has spaces (and isn't a direct Surah/Ayah ref) or yields no literal matches
     const isDirectRef = Boolean(parseVerseQueryReference(trimmed, SURAH_METADATA));
     const looksNaturalLanguage = (!isDirectRef && trimmed.split(/\s+/).length >= 2) || exact.length === 0;
-    if (semanticEnabled && looksNaturalLanguage) {
+    if (mode==='smart' && semanticEnabled && looksNaturalLanguage) {
       await fetchThematicMatches(trimmed, new Set(exact.map((r) => r.id)));
     } else {
       setRelatedResults([]);
@@ -74,29 +79,30 @@ export function SmartSearchView({
       );
       setRelatedResults(filtered);
     } catch (err) {
-      setSemanticError(
-        err instanceof Error ? err.message : 'تعذّر إتمام البحث الموضوعي حاليًا.'
-      );
+      setSemanticError('تم عرض النتائج المحلية حسب صلة الكلمات؛ البحث الموضوعي عبر الخادم غير متاح الآن.');
     } finally {
       setLoadingSemantic(false);
     }
   };
 
+  if(!domain)return <section className="space-y-3"><h1 className="font-display-ar font-bold text-2xl">البحث</h1><button className="noon-action w-full min-h-14" onClick={()=>setDomain('quran')}>البحث في القرآن</button><button className="noon-action w-full min-h-14" onClick={()=>setDomain('bayan')}>البحث في البيان</button></section>;
+  if(domain==='bayan')return <section className="space-y-3"><button className="noon-action" onClick={()=>setDomain(null)}>رجوع إلى البحث</button><BayanCorpusSearch onOpenPdfPage={onOpenPdfPage} onGoToVerse={onGoToVerse}/></section>;
   return (
     <section aria-label="البحث الذكي" className="space-y-5">
-      <BayanCorpusSearch onOpenPdfPage={onOpenPdfPage} onGoToVerse={onGoToVerse} />
+      <button className="noon-action" onClick={()=>setDomain(null)}>رجوع إلى البحث</button>
 
       <div className="rounded-2xl bg-[#FAF3E1] dark:bg-[#132427] border-2 border-[#C8A24E]/80 p-5 space-y-4">
         <div>
           <h2 className="font-display-ar font-bold text-2xl flex items-center gap-2.5">
             <Search className="w-6 h-6 text-[#135D66] dark:text-[#57B8C4]" />
-            <span>البحث الذكي</span>
+            <span>البحث في القرآن</span>
           </h2>
           <p className="text-sm text-[#4F6264] dark:text-[#A3B8BA] mt-1">
             ابحث بكلمة أو عبارة من آية، أو اسم السورة ورقم الآية (مثل: البقرة ٢٥٥)، أو بصياغة طبيعية عن موضوع (مثل: آيات عن الصبر).
           </p>
         </div>
 
+        <div className="flex gap-2 flex-wrap">{([['partial','جزئي'],['exact','مطابق'],['smart','ذكي']] as const).map(([m,label])=><button type="button" key={m} aria-pressed={mode===m} className={'noon-action '+(m===mode?'!bg-[#135D66] !text-white':'')} onClick={()=>{setMode(m);setSearched(false);}}>{label}</button>)}</div>
         <form onSubmit={runSearch} className="flex flex-col sm:flex-row gap-2.5">
           <input
             type="search"
@@ -132,9 +138,9 @@ export function SmartSearchView({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display-ar font-bold text-lg">
-                المطابقات النصية ({toArabicDigits(exactResults.length)})
+                نتائج البحث ({toArabicDigits(exactResults.length)})
               </h3>
-              {query.trim() && relatedResults.length === 0 && !loadingSemantic && (
+              {mode==='smart'&&semanticEnabled&&query.trim() && relatedResults.length === 0 && !loadingSemantic && (
                 <button
                   type="button"
                   onClick={() =>

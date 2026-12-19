@@ -1,5 +1,6 @@
 import { searchCorpus } from '../utils/bayanCorpus';
-import { useState } from 'react';
+import { useState,useEffect } from 'react';
+import {loadLocalJson,saveLocalJson} from '../utils/offlineStore';
 import {
   Sparkles,
   Send,
@@ -61,7 +62,8 @@ export function AiAssistantView({
   onGoToVerse,
   onOpenPdfPage,
 }: AiAssistantViewProps) {
-  const [messages, setMessages] = useState<AssistantMessage[]>([]);
+  const [messages, setMessages] = useState<AssistantMessage[]>(()=>loadLocalJson("qk_ai_conversation",[]));
+  useEffect(()=>{saveLocalJson('qk_ai_conversation',messages.slice(-100));},[messages]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,12 +162,12 @@ export function AiAssistantView({
           <div>
             <h2 className="font-display-ar font-bold text-2xl flex items-center gap-2.5">
               <Sparkles className="w-6 h-6 text-[#135D66] dark:text-[#57B8C4]" />
-              <span>الذكاء</span>
+              <span>الذكاء الاصطناعي</span><button className="noon-action text-sm" disabled={loading} onClick={()=>{if(window.confirm("بدء محادثة جديدة؟"))setMessages([])}}>محادثة جديدة</button>
             </h2>
             <p className="text-sm text-[#4F6264] dark:text-[#A3B8BA] mt-1">
               اسألني — يعتمد المساعد <strong>حصريًا</strong> على قاعدة ملفات البيان (PDF) كمصدر وحيد للإجابة مع التوثيق برقم الصفحة.
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#135D66] dark:text-[#68C7D2]">
+            <details className="mt-2 text-xs font-semibold"><summary>مصادر الإجابة</summary><div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#135D66] dark:text-[#68C7D2]">
               <span className="inline-flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
                 {fixedPdfCount + addedPdfCount > 0 ? (
@@ -178,7 +180,7 @@ export function AiAssistantView({
                   <span>لا توجد ملفات PDF مفهرسة بعد — ارفع ملفات البيان في قسم «البيان»</span>
                 )}
               </span>
-            </div>
+            </div></details>
           </div>
 
           {notes.length > 0 && (

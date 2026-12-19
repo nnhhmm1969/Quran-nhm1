@@ -174,3 +174,9 @@
 .qk-app.qk-custom-text .noon-quran-text span:not([data-quran-word]){color:inherit}
 .qk-app.qk-custom-text .noon-quran-text .noon-ayah-medallion{color:#8b632b}
 .noon-reader-shell .noon-page-spread>.noon-page .noon-page-number{position:absolute;bottom:8px;left:0;right:0;margin:0;padding-top:0;z-index:1}
+.noon-reader-shell .noon-two-pages .noon-page-spread>.noon-page{min-height:0;aspect-ratio: 0.69; padding:clamp(10px,2.3vw,24px) clamp(7px,1.7vw,22px) 24px;}
+.noon-reader-shell .noon-one-page .noon-page-spread>.noon-page{min-height:0;aspect-ratio:0.69;max-width:min(100%,600px);}
+.noon-reader-shell .noon-page-spread{touch-action:pan-y;}
+.noon-reader-shell .noon-page-spread>.noon-page{animation:noon-paper-appear .16s ease-out;}
+@keyframes noon-paper-appear{from{opacity:.72}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.noon-reader-shell .noon-page-spread>.noon-page{animation:none}}

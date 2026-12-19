@@ -59,6 +59,9 @@ function bayanAdminFetch(url:string,init:RequestInit){
 }
 export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('home');
+  const [bayanAdmin,setBayanAdmin]=useState(false);
+  const [returnSection,setReturnSection]=useState<SectionId|null>(null);
+  useEffect(()=>{if(activeSection!=='bayan')setBayanAdmin(false);},[activeSection]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -406,12 +409,14 @@ export default function App() {
   };
 
   const openPdfPageInBayan = (pdfId: string, pageNumber: number) => {
+    if(activeSection!=='bayan')setReturnSection(activeSection);
     setFocusedPdfTarget({ pdfId, pageNumber });
     setBayanFocusLocation(null);
     setActiveSection('bayan');
   };
 
   const navigateToMushaf = (surah: number, ayah?: number | null) => {
+    if(activeSection==='search'||activeSection==='bayan'||activeSection==='ai')setReturnSection(activeSection);
     setCurrentSurah(surah);
     setFocusedAyah(ayah ?? 1);
     setActiveSection('quran');
@@ -533,7 +538,7 @@ export default function App() {
             <QuranView
               pageMode={activeSection === "mushaf"}
               notes={notes}
-              onExit={()=>setActiveSection('quranHome')}
+              onExit={()=>{setActiveSection(returnSection??'quranHome');setReturnSection(null);}}
               onEditNote={note=>setNoteModalState({open:true,editingNote:note,location:note.location})}
               audioOnOpen={audioOnOpen}
               onAudioOpened={() => setAudioOnOpen(false)}
@@ -577,8 +582,11 @@ export default function App() {
           )}
 
           {activeSection === 'bayan' && (
-            <BayanView
+            <>{returnSection&&<button className='noon-action mb-3' onClick={()=>{setActiveSection(returnSection);setReturnSection(null);setFocusedPdfTarget(null);}}>رجوع إلى الصفحة السابقة</button>}<BayanView
               readingFontSize={settings.bayanFontSize}
+              adminMode={bayanAdmin}
+              onExitAdmin={()=>setBayanAdmin(false)}
+              onSettings={()=>openSettings("bayan")}
               items={bayanItems}
               pdfs={allBayanPdfs}
               forumConfig={bayanForumConfig}
@@ -592,10 +600,10 @@ export default function App() {
               onDeletePdf={handleDeletePdf}
               onSaveForumConfig={handleSaveForumConfig}
               onGoToMushaf={(s, a) => navigateToMushaf(s, a)}
-            />
+            /></>
           )}
 
-          {activeSection === 'forum' && <ForumView oldestFirst={settings.forumOldestFirst} />}
+          {activeSection === 'forum' && <ForumView oldestFirst={settings.forumOldestFirst} onOfflineBayan={()=>setActiveSection("bayan")}/>}
 
           {activeSection === 'notes' && (
             <NotesView
@@ -665,6 +673,7 @@ export default function App() {
       <SettingsModal
         open={settingsOpen}
         scope={settingsScope}
+        onManageBayan={()=>{setBayanAdmin(true);setActiveSection("bayan");setSettingsOpen(false);}}
         onScope={setSettingsScope}
         onClose={() => setSettingsOpen(false)}
         settings={settings}

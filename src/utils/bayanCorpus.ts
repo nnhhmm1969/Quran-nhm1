@@ -61,7 +61,7 @@ function excerpt(text:string,needles:string[]){
  if(at<0)at=0;
  return (at>15?'… ':'')+words.slice(Math.max(0,at-15),at+55).join(' ')+' …';
 }
-export async function searchCorpus(query:string,mode:'literal'|'smart'='smart',limit=40,onProgress?:(complete:number,total:number)=>void):Promise<CorpusHit[]>{
+export async function searchCorpus(query:string,mode:'literal'|'partial'|'smart'='smart',limit=40,onProgress?:(complete:number,total:number)=>void):Promise<CorpusHit[]>{
  const docs=await getCorpusManifest();const needle=normalizeArabicLoose(query);const tokens=terms(query);
  if(!needle)return [];
  const refs=parseVerseQueryReference(query,SURAH_METADATA);
@@ -71,9 +71,9 @@ export async function searchCorpus(query:string,mode:'literal'|'smart'='smart',l
  for(let k=0;k<docs.length;k++){
   const doc=docs[k]; const pages=await getCorpusPages(doc.year);
   pages.forEach((p,i)=>{
-   const n=normalizeArabicLoose(p.t);const exact=n.includes(needle);
+   const n=normalizeArabicLoose(p.t);const exact=(' '+n+' ').includes(' '+needle+' ');const partial=n.includes(needle);
    const matched=tokens.filter(t=>n.includes(t)).length;
-   if(mode==='literal'?!exact:!exact&&(!tokens.length||matched<Math.max(1,Math.ceil(tokens.length*.6))))return;
+   if(mode==='literal'?!exact:mode==='partial'?!partial:!exact&&(!tokens.length||matched<Math.max(1,Math.ceil(tokens.length*.6))))return;
    const score=(exact?100:0)+matched*10+(matched===tokens.length?10:0);
    hits.push({pdfId:doc.id,title:doc.title,pageNumber:i+1,excerpt:excerpt(p.t,tokens.length?tokens:[needle]),score,refs:p.r,sourceUrl:p.u[0]});
   });

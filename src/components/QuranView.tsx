@@ -208,11 +208,12 @@ export function QuranView({
 
   const longPressTimerRef = useRef<number | null>(null);
   const selectionTimerRef = useRef<number|null>(null);
-  const pressRef=useRef<{target:AyahMenuTarget;started:number;moved:boolean;pointerId:number}|null>(null);
+  const pressRef=useRef<{target:AyahMenuTarget;started:number;moved:boolean;pointerId:number;selectedTap?:boolean}|null>(null);
   const [selection,setSelection]=useState<{anchor:number;end:number}|null>(null);
   const selectionRef=useRef<{anchor:number;end:number}|null>(null);
   const readingRef=useRef<HTMLDivElement>(null);
   const [handlePoints,setHandlePoints]=useState<{anchor:{x:number;y:number};end:{x:number;y:number}}|null>(null);
+  const swipeRef=useRef<{x:number;y:number;time:number}|null>(null);
   const handleDrag=useRef<'anchor'|'end'|null>(null);
 
   const setRange=(r:{anchor:number;end:number}|null)=>{selectionRef.current=r;setSelection(r);};
@@ -676,7 +677,7 @@ export function QuranView({
   };
   const openSelected=()=>{
     const r=selectionRef.current,target=r&&targetForSelection(r);
-    if(target){openOptionsMenu(target,'word');}
+    if(target){window.setTimeout(()=>openOptionsMenu(target,'word'),90);}
   };
   const startLongPress=(e:React.PointerEvent,verse:QuranVerse,wordIndex?:number,wordText?:string)=>{
     if(!e.isPrimary||e.button!==0)return;
@@ -684,7 +685,7 @@ export function QuranView({
     const position=wordIndex===undefined?undefined:wordPositions.get(verse.id+':'+wordIndex);
     const previous=selectionRef.current;
     if(previous&&position!==undefined&&position>=Math.min(previous.anchor,previous.end)&&position<=Math.max(previous.anchor,previous.end)){
-      pressRef.current={target:{verse,wordIndex,wordText,x:e.clientX,y:e.clientY},started:performance.now(),moved:false,pointerId:e.pointerId};return;
+      pressRef.current={target:{verse,wordIndex,wordText,x:e.clientX,y:e.clientY},started:performance.now(),moved:false,pointerId:e.pointerId,selectedTap:true};pressOriginRef.current={x:e.clientX,y:e.clientY};return;
     }
     setRange(null);
     const target={verse,wordIndex,wordText,x:e.clientX,y:e.clientY};
@@ -699,7 +700,7 @@ export function QuranView({
         const last=wordIndex===undefined?selectableWords.reduce((last,w,i)=>w.verse.id===verse.id?i:last,first):first;
         setRange({anchor:first,end:Math.max(first,last)});
       }
-    },1000);
+    },2000);
 
   };
   const handlePointerMoveCheck=(e:React.PointerEvent)=>{
@@ -707,6 +708,7 @@ export function QuranView({
     if(Math.hypot(e.clientX-origin.x,e.clientY-origin.y)<=8)return;
     if(!selectionRef.current){cancelLongPress();return;}
     press.moved=true;
+    if(press.selectedTap)return;
     if(longPressTimerRef.current!==null){clearTimeout(longPressTimerRef.current);longPressTimerRef.current=null;}
     const end=wordAt(e.clientX,e.clientY);if(end!==null)setRange({...selectionRef.current,end});
   };
@@ -714,12 +716,7 @@ export function QuranView({
     e.stopPropagation();const press=pressRef.current;
     cancelLongPress();
     if(!press)return;
-    if(selectionRef.current){openSelected();return;}
-    if(!press.moved){
-      const attached=notesForVerse.get(press.target.verse.id)??[];
-      if(attached.length){setNoteVerse(press.target.verse);return;}
-      openOptionsMenu(press.target,press.target.wordText!==undefined?'word':'ayah');
-    }
+    if(selectionRef.current&&press.selectedTap&&!press.moved){openSelected();}
   };
   const dragHandle=(e:React.PointerEvent<HTMLButtonElement>,which:'anchor'|'end')=>{
     e.stopPropagation();handleDrag.current=which;e.currentTarget.setPointerCapture(e.pointerId);
@@ -892,7 +889,7 @@ export function QuranView({
                   : settings.fontColor,
             } as React.CSSProperties}
           >
-            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>e.preventDefault()} onTouchStart={e=>{if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={()=>setPinchStart(null)} onTouchCancel={()=>setPinchStart(null)}>
+            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>e.preventDefault()} onTouchStart={e=>{if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={e=>{const start=swipeRef.current;swipeRef.current=null;if(start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(null);}} onTouchCancel={()=>{swipeRef.current=null;setPinchStart(null);}}>
             {pageGroups.map(group=><div key={group.page} className={pageMode?"noon-page noon-paper-"+settings.paperStyle:"noon-digital-leaf"}>
             {group.items.map((verse) => {
               const annotation=noteHighlight(notesForVerse.get(verse.id)??[]);
@@ -996,7 +993,7 @@ export function QuranView({
 
       </div>
 
-      {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;openSelected();}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
+      {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
       {selection&&<div className="noon-selection-controls" role="region" aria-label="تحديد النص">
         <span>اسحب مؤشري التحديد</span>
         <button type="button" className="noon-action" onClick={openSelected}>خيارات المحدد</button>
