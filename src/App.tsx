@@ -120,6 +120,24 @@ export default function App() {
   });
 
   const [activeReminderBanner, setActiveReminderBanner] = useState<NoteItem | null>(null);
+  useEffect(()=>{
+    const back=(e:Event)=>{
+      if(settingsOpen){setSettingsOpen(false);}
+      else if(noteModalState.open){setNoteModalState(v=>({...v,open:false}));}
+      else if(recordingModalState.open){setRecordingModalState(v=>({...v,open:false}));}
+      else if(audioLibraryOpen){setAudioLibraryOpen(false);}
+      else if(mobileMenuOpen){setMobileMenuOpen(false);}
+      else if(activeSection==='quran'||activeSection==='mushaf'){
+        const handled=!window.dispatchEvent(new Event('qk-reader-back',{cancelable:true}));if(!handled){setActiveSection(returnSection??'quranHome');setReturnSection(null);}
+      }else if(returnSection){setActiveSection(returnSection);setReturnSection(null);setFocusedPdfTarget(null);}
+      else if(activeSection!=='home'){setActiveSection('home');}
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('qk-native-back',back);
+    return()=>window.removeEventListener('qk-native-back',back);
+  },[activeSection,settingsOpen,noteModalState.open,recordingModalState.open,audioLibraryOpen,mobileMenuOpen,returnSection]);
+
 
   useEffect(() => { saveLocalJson("qk_position_v1", {surah: currentSurah, ayah: focusedAyah ?? 1}); }, [currentSurah, focusedAyah]);
 
@@ -667,7 +685,7 @@ export default function App() {
         {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={(section===activeSection||section==="quranHome"&&(activeSection==="quran"||activeSection==="mushaf"))?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
-      <AudioLibrary open={audioLibraryOpen} onClose={()=>setAudioLibraryOpen(false)} reciters={reciters} reciterId={settings.selectedReciterId} onReciter={selectedReciterId=>handleUpdateSettings({selectedReciterId})} onSettings={()=>{setAudioLibraryOpen(false);openSettings("quranHome");}}/>
+      <AudioLibrary open={audioLibraryOpen} onOpen={()=>setAudioLibraryOpen(true)} onRead={(surah)=>{setCurrentSurah(surah);setFocusedAyah(1);setActiveSection("quran");}} onClose={()=>setAudioLibraryOpen(false)} reciters={reciters} reciterId={settings.selectedReciterId} onReciter={selectedReciterId=>handleUpdateSettings({selectedReciterId})} onSettings={()=>{setAudioLibraryOpen(false);openSettings("quranHome");}}/>
       <DelegationWelcome settings={settings} onUpdate={handleUpdateSettings} section={activeSection} blocked={settingsOpen||noteModalState.open||recordingModalState.open} onVerse={()=>navigateToMushaf(13,28)}/>
       {/* Global Settings Modal */}
       <SettingsModal

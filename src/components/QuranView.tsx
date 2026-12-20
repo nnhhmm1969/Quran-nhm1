@@ -170,6 +170,19 @@ export function QuranView({
   const pageGroups = useMemo(()=>shownPages.map(page=>({page,items:verses.slice(PAGE_STARTS[page-1],PAGE_STARTS[page]??verses.length)})),[verses,firstPage,shownPages.length]);
   const changePage = (page:number) => { const v=verses[PAGE_STARTS[Math.max(1,Math.min(604,page))-1]]; if(v){setSelectedAyahId(v.id);onChangePosition(v.surah,v.ayah);} };
   const [indexOpen, setIndexOpen] = useState(false);
+  useEffect(()=>{
+    const back=(e:Event)=>{
+      if(indexOpen)setIndexOpen(false);
+      else if(readerOptions)setReaderOptions(false);
+      else if(noteVerse)setNoteVerse(null);
+      else if(fullPage)setFullPage(false);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('qk-reader-back',back);
+    return()=>window.removeEventListener('qk-reader-back',back);
+  },[indexOpen,readerOptions,noteVerse,fullPage]);
+
   const [replaceDrawerOpen, setReplaceDrawerOpen] = useState(false);
   const [replaceSuccess, setReplaceSuccess] = useState<string | null>(null);
   const [selectedAyahId, setSelectedAyahId] = useState<string | null>(null);
