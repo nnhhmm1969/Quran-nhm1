@@ -7,8 +7,9 @@
   }
 }
 
+@font-face{font-family:'KFGQPC Uthman Taha Naskh';src:url('./fonts/kfgqpc-uthman-taha-naskh-bold.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:swap;}
 .font-quran {
-  font-family: 'Amiri Quran', 'Amiri', 'Traditional Arabic', serif;
+  font-family: 'KFGQPC Uthman Taha Naskh', 'Amiri Quran', 'Amiri', 'Traditional Arabic', serif;
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
 }
 
@@ -215,3 +216,23 @@
 .qka-list{display:grid;gap:6px}.qka-row{display:flex;align-items:center;gap:0;background:var(--qk-surface,#fffaf0);border:1px solid #b49a6440;border-radius:13px;padding:5px 5px 5px 1px;min-width:0}.qka-current{border-color:#318e83;background:#d7e9dd80}.qka-row-play{display:flex;align-items:center;gap:8px;text-align:right;min-height:50px;flex:1;min-width:0;padding:0 5px;color:inherit;cursor:pointer}.qka-num{width:29px;flex-shrink:0;font-size:14px;color:#a78b4b;text-align:center}.qka-row-text{flex:1;min-width:0;display:grid;gap:2px}.qka-row-text strong{font-size:15px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.qka-row-text small{font-size:11px;opacity:.7}.qka-saved{color:#32866e!important}.qka-empty{display:grid;place-items:center;gap:9px;text-align:center;padding:32px 10px;opacity:.7;font-size:14px}.qka-queue-play{justify-self:start}
 .qka-mini{position:fixed;bottom:calc(62px + env(safe-area-inset-bottom));inset-inline:8px;max-width:620px;margin:auto;z-index:34;overflow:hidden;background:var(--qk-surface,#fffaf0);border:1px solid #a88f59;border-radius:14px;color:var(--qk-text,#173638);box-shadow:0 5px 18px #0002}.dark .qka-mini{background:var(--qk-surface,#172a2b);color:var(--qk-text,#f1eae0)}.qka-mini-line{display:flex;gap:4px;align-items:center;padding:6px}.qka-mini-art{width:41px;height:41px;display:grid;place-items:center;background:#d4b97b;color:#23413f;border-radius:9px;flex-shrink:0}.qka-mini-title{display:grid;text-align:right;flex:1;min-width:0}.qka-mini-title strong,.qka-mini-title small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qka-mini-title small{font-size:11px;opacity:.75}.qka-mini-progress{height:3px;background:#b59751}.qka-mini-extra{display:flex;align-items:center;gap:8px;padding:0 10px 6px}
 @media(max-width:380px){.qka-content{padding:12px}.qka-row .qka-icon{min-width:32px}.qka-player{padding:15px 12px}.qka-art{width:68px;height:68px;flex-basis:68px}.qka-player-options{gap:3px}.qka-mini .qka-icon{min-width:32px}}
+
+/* Hifz is an additional Quran section; it inherits the existing global/section palette. */
+.hifz-center{max-width:760px;margin-inline:auto}
+.hifz-card{background:var(--qk-surface,#fbf6e8);border:1px solid var(--qk-border,#c8a24e88);border-radius:16px;padding:14px}
+.dark .hifz-card{background:var(--qk-surface,#142b2e)}
+.hifz-center .noon-action{min-height:44px;color:var(--qk-text,inherit);border-color:var(--qk-border,#c8a24e);background:var(--qk-surface,transparent)}
+.hifz-center button[aria-pressed=true]{box-shadow:inset 0 -3px var(--qk-accent,#135d66);font-weight:bold}
+.hifz-center button:disabled{opacity:.45;cursor:not-allowed}
+.hifz-center select{max-width:75%;border:1px solid var(--qk-border,#c8a24e);border-radius:8px;padding:6px;color:var(--qk-text,inherit);background:var(--qk-surface,#fbf6e8)}
+.dark .hifz-center select{background:var(--qk-surface,#142b2e)}
+.hifz-notice{border:1px solid var(--qk-border,#c8a24e);background:var(--qk-surface,#e9e4cc)}
+.dark .hifz-notice{background:var(--qk-surface,#142b2e)}
+.hifz-progress{accent-color:var(--qk-accent,#135d66)}
+.hifz-paper{background:var(--qk-bg,#fffaf0);color:var(--qk-quran,#1a292b);border:3px double var(--qk-border,#c8a24e);border-radius:8px;line-height:2.1;text-align:center;padding:12px;min-height:92px}
+.dark .hifz-paper{background:var(--qk-bg,#203336);color:var(--qk-quran,#f3ece0)}
+.hifz-word{display:inline-block;margin-inline:2px;max-width:100%;vertical-align:baseline;font:inherit;cursor:pointer;color:inherit}
+.hifz-word span{color:inherit!important}
+.hifz-hidden span{visibility:hidden}
+.hifz-hidden{border-bottom:1px dashed var(--qk-accent,#135d66)}
+.hifz-sounding{background:color-mix(in srgb,var(--qk-accent,#135d66) 22%,transparent);border-radius:4px}

@@ -1,3 +1,4 @@
+import {QuranFoundationSettings} from './QuranFoundationSettings';
 import {InstallOfflinePanel} from './InstallOfflinePanel';
 import { ThemeSettings } from './ThemeSettings';
 import { DelegationSettings } from './DelegationWelcome';
@@ -65,7 +66,7 @@ export function SettingsModal({
   if (!open) return null;
   const general=scope==='home';
   const reading=['quranHome','quran','mushaf'].includes(scope);
-  const labels:Record<SectionId,string>={home:'الإعدادات العامة',quranHome:'إعدادات القرآن العظيم',quran:'إعدادات القرآن',mushaf:'إعدادات المصحف الكريم',bayan:'إعدادات البيان',forum:'إعدادات المنتدى',notes:'إعدادات الملاحظات',ai:'إعدادات الذكاء الاصطناعي',search:'إعدادات البحث'};
+  const labels:Record<SectionId,string>={home:'الإعدادات العامة',quranHome:'إعدادات القرآن العظيم',quran:'إعدادات القرآن',mushaf:'إعدادات المصحف الكريم',bayan:'إعدادات البيان',forum:'إعدادات المنتدى',notes:'إعدادات الملاحظات',ai:'إعدادات الذكاء الاصطناعي',search:'إعدادات البحث',hifz:'إعدادات الحفظ والتسميع'};
 
 
   const handleCreateReciter = (e: React.FormEvent) => {
@@ -112,6 +113,7 @@ export function SettingsModal({
               <DelegationSettings settings={settings} onUpdate={onUpdateSettings}/>
               <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط واجهة التطبيق: {toArabicDigits(settings.uiFontSize)}</label><input type="range" min={14} max={20} value={settings.uiFontSize} onChange={e=>onUpdateSettings({uiFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>
             </> : <div className="flex items-center justify-between gap-2 text-sm"><span>الوضع الليلي وحجم الواجهة والتنزيل تتبع الإعدادات العامة.</span><button onClick={()=>onScope('home')} className="noon-action shrink-0">العامة</button></div>}
+            {scope==='quranHome'&&<QuranFoundationSettings/>}
             {reading && <>
             {scope!=='mushaf'&&<div className="p-4 border rounded-xl"><label className="flex justify-between">عرض القرآن الرقمي صفحتين<input type="checkbox" checked={settings.digitalTwoPages} onChange={e=>onUpdateSettings({digitalTwoPages:e.target.checked})}/></label><ReadingSizeControl size={settings.digitalSpreadSize} onChange={digitalSpreadSize=>onUpdateSettings({digitalSpreadSize})} label="حجم خط الصفحتين في القرآن الرقمي"/></div>}
             {scope!=='quran'&&<div className="p-4 border rounded-xl"><label className="flex justify-between">عرض المصحف صفحتين<input type="checkbox" checked={settings.mushafTwoPages} onChange={e=>onUpdateSettings({mushafTwoPages:e.target.checked})}/></label><ReadingSizeControl size={settings.mushafSpreadSize} onChange={mushafSpreadSize=>onUpdateSettings({mushafSpreadSize})} label="حجم خط الصفحتين في المصحف"/></div>}
@@ -122,6 +124,13 @@ export function SettingsModal({
             <div className="p-4 rounded-xl border border-[#C8A24E]/40"><label className="flex justify-between">لون أسماء الله <input type="color" value={settings.divineColor} onChange={e=>onUpdateSettings({divineColor:e.target.value})}/></label>
             </div>
             </>}
+            {scope==='hifz' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-4">
+              <label className="flex justify-between gap-2">هدف الآيات يوميًا <input type="number" min={1} max={100} value={settings.hifzDailyVerses} onChange={e=>onUpdateSettings({hifzDailyVerses:Math.max(1,Math.min(100,+e.target.value||1))})} className="w-20 border rounded p-1"/></label>
+              <label className="flex justify-between gap-2">هدف الدقائق يوميًا <input type="number" min={1} max={180} value={settings.hifzDailyMinutes} onChange={e=>onUpdateSettings({hifzDailyMinutes:Math.max(1,Math.min(180,+e.target.value||1))})} className="w-20 border rounded p-1"/></label>
+              <label className="flex justify-between gap-2">إخفاء النص عند بداية التسميع <input type="checkbox" checked={settings.hifzHideText} onChange={e=>onUpdateSettings({hifzHideText:e.target.checked})}/></label>
+              <label className="flex justify-between gap-2">عدد مرات تكرار التلاوة <select value={settings.hifzRepeats} onChange={e=>onUpdateSettings({hifzRepeats:+e.target.value})}>{[1,2,3,5,7,10].map(n=><option key={n} value={n}>{toArabicDigits(n)}</option>)}</select></label>
+              <ReadingSizeControl size={settings.hifzFontSize} onChange={hifzFontSize=>onUpdateSettings({hifzFontSize})} label="حجم خط التسميع (بكسل)"/>
+            </div>}
             {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط قراءة البيان: {toArabicDigits(settings.bayanFontSize)}</label><input aria-label="حجم خط البيان" type="range" min={14} max={32} value={settings.bayanFontSize} onChange={e=>onUpdateSettings({bayanFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>}
             {scope==='bayan'&&<div className="p-4 border rounded-xl space-y-2"><strong>البيان دون إنترنت</strong><button className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(false)}>تنزيل النصوص والفهارس</button><button className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(true)}>تنزيل مع ملفات PDF الأصلية</button>{bayanStatus&&<p role="status">{bayanStatus}</p>}</div>}
             {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2">

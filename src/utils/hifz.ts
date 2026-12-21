@@ -1,0 +1,42 @@
+import {stripDiacriticsForSearch,tokenizeAyahWords} from './arabicText';
+import type {QuranVerse} from './quranParser';
+export type Rating='again'|'hard'|'good'|'easy';
+export interface Review {due:number; days:number; attempts:number; lapses:number; rating:Rating}
+export interface HifzData {version:1; entries:Record<string,Review>; days:Record<string,{ids:string[];seconds:number}>}
+export const HIFZ_KEY='qk_hifz_v1';
+export const emptyHifz=():HifzData=>({version:1,entries:{},days:{}});
+export const dayKey=(date=new Date())=>[date.getFullYear(),date.getMonth()+1,date.getDate()].join('-');
+export function parseHifz(value:unknown):HifzData {
+ const x=value as HifzData;
+ if(!x||x.version!==1||!x.entries||!x.days||typeof x.entries!=='object'||typeof x.days!=='object'||Array.isArray(x.entries)||Array.isArray(x.days))throw Error('نسخة الحفظ غير صالحة');
+ const clean=emptyHifz();
+ for(const [k,e] of Object.entries(x.entries)){if(!/^\d{1,3}:\d{1,3}$/.test(k)||!e||![e.due,e.days,e.attempts,e.lapses].every(n=>Number.isFinite(n)&&n>=0)||!['again','hard','good','easy'].includes(e.rating))throw Error('بيانات مراجعة غير صالحة');clean.entries[k]=e;}
+ for(const [k,d] of Object.entries(x.days)){if(!/^\d{4}-\d{1,2}-\d{1,2}$/.test(k)||!d||!Array.isArray(d.ids)||!d.ids.every(id=>typeof id==='string'&&/^\d{1,3}:\d{1,3}$/.test(id))||!Number.isFinite(d.seconds)||d.seconds<0)throw Error('سجل غير صالح');clean.days[k]={ids:[...new Set(d.ids)],seconds:d.seconds};}
+ return clean;
+}
+export function loadHifz():HifzData{try{const raw=localStorage.getItem(HIFZ_KEY);return raw?parseHifz(JSON.parse(raw)):emptyHifz();}catch{return emptyHifz();}}
+export function rateVerse(data:HifzData,id:string,rating:Rating,seconds:number,now=Date.now()):HifzData {
+ const prev=data.entries[id], old=prev?.days??0;
+ const days=rating==='again'?0:rating==='hard'?1:rating==='good'?Math.max(2,Math.round(old*2)):Math.max(4,Math.round(old*2.7));
+ const entry:Review={due:now+(rating==='again'?10*60*1000:Math.min(180,days)*86400000),days:Math.min(180,days),attempts:(prev?.attempts??0)+1,lapses:(prev?.lapses??0)+(rating==='again'?1:0),rating};
+ const key=dayKey(new Date(now)),day=data.days[key]??{ids:[],seconds:0};
+ return {...data,entries:{...data.entries,[id]:entry},days:{...data.days,[key]:{ids:[...new Set([...day.ids,id])],seconds:day.seconds+Math.max(0,Math.min(600,Math.round(seconds)))}}};
+}
+export function dueVerses(verses:QuranVerse[],data:HifzData,now=Date.now()){return verses.filter(v=>data.entries[v.id]&&data.entries[v.id].due<=now).sort((a,b)=>data.entries[a.id].due-data.entries[b.id].due);}
+export function dailyQueue(verses:QuranVerse[],data:HifzData,start:number,goal:number,now=Date.now()){
+ const due=dueVerses(verses,data,now),today=new Set(data.days[dayKey(new Date(now))]?.ids??[]);
+ const remaining=Math.max(0,goal-today.size);const review=due.filter(v=>!today.has(v.id)).slice(0,remaining);
+ const fresh=verses.slice(Math.max(0,start)).filter(v=>!data.entries[v.id]&&!today.has(v.id)).slice(0,Math.max(0,remaining-review.length));
+ return [...review,...fresh];
+}
+export function streak(data:HifzData,now=new Date()){
+ const cursor=new Date(now);if(!data.days[dayKey(cursor)]?.ids.length)cursor.setDate(cursor.getDate()-1);
+ let n=0;while(data.days[dayKey(cursor)]?.ids.length){n++;cursor.setDate(cursor.getDate()-1);}return n;
+}
+// Recognition is a conservative navigation aid only; original displayed text never changes.
+function speechWords(t:string){return stripDiacriticsForSearch(t).replace(/[^\u0621-\u063A\u0641-\u064A\s]/gu,' ').split(/\s+/).filter(Boolean);}
+export function spokenPrefix(text:string,transcript:string):number{
+ const expected=tokenizeAyahWords(text);const heard=speechWords(transcript);let h=0,count=0;
+ for(const tok of expected){const normalized=speechWords(tok.word);if(normalized.length===0){count++;continue;}if(normalized.some((w,i)=>heard[h+i]!==w))break;h+=normalized.length;count++;}
+ return count;
+}

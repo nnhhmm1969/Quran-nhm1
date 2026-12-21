@@ -81,6 +81,7 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  hifzDailyVerses:10, hifzDailyMinutes:15, hifzFontSize:23, hifzHideText:true, hifzRepeats:3,
   digitalTwoPages:false,
   mushafTwoPages:true,
   digitalSpreadSize:16,

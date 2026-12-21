@@ -1,4 +1,4 @@
-export type SectionId = 'home' | 'quranHome' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search';
+export type SectionId = 'home' | 'quranHome' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search' | 'hifz';
 
 export type SelectionScope = 'letter' | 'word' | 'ayah' | 'surah' | 'juz';
 
@@ -58,6 +58,11 @@ export interface ReciterConfig {
 
 export type ThemeColors = { text?:string; background?:string; surface?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string };
 export interface AppSettings {
+  hifzDailyVerses: number;
+  hifzDailyMinutes: number;
+  hifzFontSize: number;
+  hifzHideText: boolean;
+  hifzRepeats: number;
   digitalTwoPages: boolean;
   mushafTwoPages: boolean;
   digitalSpreadSize: number;
