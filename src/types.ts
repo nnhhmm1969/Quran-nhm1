@@ -56,7 +56,7 @@ export interface ReciterConfig {
   surahAudioUrlTemplate?: string;
 }
 
-export type ThemeColors = { text?:string; background?:string; surface?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string };
+export type ThemeColors = { text?:string; background?:string; surface?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string; paper?:string; ornament?:string; ornamentDetail?:string; surahPanel?:string; verseMarker?:string };
 export interface AppSettings {
   hifzDailyVerses: number;
   hifzDailyMinutes: number;
