@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import {timingSafeEqual} from 'node:crypto';
 import express from 'express';
+import {createQuranFoundation} from './src/utils/quranFoundationServer';
 import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
@@ -418,6 +419,10 @@ async function startServer() {
     next();
   });
   app.use(express.json({ limit: '150mb' }));
+  const foundation=createQuranFoundation(process.env);
+  app.get('/api/quran-foundation/status',(_req,res)=>res.json({configured:foundation.configured,environment:foundation.environment}));
+  app.get('/api/quran-foundation/chapters',async(_req,res)=>{if(!foundation.configured)return res.status(503).json({error:'لم تُفعّل بيانات الربط بعد'});try{res.json({chapters:await foundation.chapters()});}catch{res.status(502).json({error:'تعذّر الوصول إلى المصدر'});}});
+  app.get('/api/quran-foundation/recitations',async(_req,res)=>{if(!foundation.configured)return res.status(503).json({error:'لم تُفعّل بيانات الربط بعد'});try{res.json({recitations:await foundation.recitations()});}catch{res.status(502).json({error:'تعذّر الوصول إلى المصدر'});}});
 
   // 1. Quran Dataset Endpoint (Strict 114 Surahs + 6236 Ayahs check)
   app.get('/api/quran', (_req, res) => {

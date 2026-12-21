@@ -73,6 +73,7 @@ export function QuranHomeView({ onNavigate, onSettings, onResume, onAudio, curre
       {label:'الملاحظات والتسجيلات', icon:NotebookPen, onClick:()=>onNavigate('notes')},
       {label:'البيان الحق للقرآن', icon:BookMarked, onClick:()=>onNavigate('bayan')},
       {label:'الإعدادات', icon:Settings, onClick:onSettings},
+      {label:'مركز الحفظ والتسميع', icon:BookMarked, onClick:()=>onNavigate('hifz')},
     ]}/>
     {indexTab && <QuranIndexDrawer key={indexTab} initialTab={indexTab} open onClose={()=>setIndexTab(null)} currentSurah={currentSurah} markers={markers} onNavigate={onVerse}/>}
   </section>;

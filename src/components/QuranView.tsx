@@ -92,6 +92,7 @@ interface QuranViewProps {
   onOpenRecordingModal: (loc: TextLocationRef) => void;
   onOpenPdfPage: (pdfId: string, pageNumber: number) => void;
   onGoToBayanSection: () => void;
+  onGoToHifz: (verse:QuranVerse) => void;
 }
 
 interface AyahMenuTarget {
@@ -147,7 +148,7 @@ export function QuranView({
   onOpenNoteModal,
   onOpenRecordingModal,
   onOpenPdfPage,
-  onGoToBayanSection,
+  onGoToBayanSection, onGoToHifz,
 }: QuranViewProps) {
   const [fullPage, setFullPage] = useState(false);
   const [readerOptions,setReaderOptions]=useState(false);
@@ -1169,6 +1170,7 @@ export function QuranView({
               </div>
 
               {!!(notesForVerse.get(contextMenu.verse.id)?.length)&&<button className="noon-action w-full mb-2" onClick={()=>{setNoteVerse(contextMenu.verse);setContextMenu(null);setBayanPopoverOpen(false);}}>عرض الملاحظات والتسجيلات</button>}
+              <button className="noon-action w-full mb-2" onClick={()=>{onGoToHifz(contextMenu.verse);setContextMenu(null);}}>تسميع هذه الآية</button>
               {contextMenu.range&&<p className="text-xs bg-[#135D66]/10 rounded p-2 mb-2">{contextMenu.range.text}</p>}
               {contextMenu.wordText && !contextMenu.range && <div className="mb-2 flex flex-wrap gap-1 items-center" aria-label="تحديد الحرف">
                 <span className="text-xs">الحروف:</span>

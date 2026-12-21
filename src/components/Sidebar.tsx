@@ -116,7 +116,7 @@ export function Sidebar({
         <nav className="flex-1 p-3 space-y-2 overflow-y-auto" aria-label="أقسام التطبيق">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = activeSection === item.id || (item.id === 'quranHome' && (activeSection === 'quran' || activeSection === 'mushaf'));
+            const isActive = activeSection === item.id || (item.id === 'quranHome' && (activeSection === 'quran' || activeSection === 'mushaf' || activeSection === 'hifz'));
             return (
               <button
                 key={item.id}
