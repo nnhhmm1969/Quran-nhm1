@@ -190,3 +190,10 @@ export async function savePrivateNotes(notes:NoteItem[]):Promise<void>{
 export async function loadPrivateNotes():Promise<NoteItem[]|null>{
  try{const db=await openDb();return await new Promise((resolve,reject)=>{const req=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).get("private-notes");req.onsuccess=()=>{db.close();resolve(Array.isArray(req.result)?req.result:null);};req.onerror=()=>{db.close();reject(req.error);};});}catch{return null;}
 }
+
+export async function listLocalAudioSurahs(reciterId:string):Promise<number[]>{
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readonly');const request=tx.objectStore(STORE_NAME).getAllKeys();request.onsuccess=()=>{db.close();const prefix='audio:'+reciterId+':';resolve(request.result.filter(k=>typeof k==='string'&&k.startsWith(prefix)).map(k=>Number(String(k).slice(prefix.length))).filter(n=>Number.isInteger(n)&&n>=1&&n<=114));};request.onerror=()=>{db.close();reject(request.error);};});
+}
+export async function deleteLocalAudio(reciterId:string,surah:number):Promise<void>{
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).delete('audio:'+reciterId+':'+surah);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
+}
