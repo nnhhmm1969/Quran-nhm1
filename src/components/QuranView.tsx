@@ -1,3 +1,4 @@
+import {MushafLeaf,LEAF_WIDTH} from './MushafLeaf';
 import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSeek,downloadSyncedAudio,localSyncedAudio,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
 import { noteCoversVerse, noteHighlight } from '../utils/readingEnhancements';
 import { ReadingSizeControl } from './ReadingSizeControl';
@@ -158,12 +159,23 @@ export function QuranView({
   const [keepAwake,setKeepAwake]=useState(false);
   useEffect(()=>{let lock:any;let gone=false; if(keepAwake&&'wakeLock' in navigator){(navigator as any).wakeLock.request('screen').then((l:any)=>{if(gone)l.release();else lock=l;}).catch(()=>{});}return()=>{gone=true;lock?.release();};},[keepAwake]);
   useEffect(()=>{setFullPage(false);setReaderOptions(false);},[pageMode]);
-  const twoPages=pageMode?settings.mushafTwoPages:settings.digitalTwoPages;
-  const setTwoPages=(v:boolean)=>onUpdateSettings(pageMode?{mushafTwoPages:v}:{digitalTwoPages:v});
+  const twoPages=pageMode?(fullPage?false:settings.mushafTwoPages):settings.digitalTwoPages;
+  const setTwoPages=(v:boolean)=>{if(pageMode&&fullPage&&v)setFullPage(false);onUpdateSettings(pageMode?{mushafTwoPages:v}:{digitalTwoPages:v});};
 
   const [pinchStart, setPinchStart] = useState<{distance:number,size:number}|null>(null);
   const size=pageMode?(twoPages?settings.mushafSpreadSize:settings.mushafFontSize):(twoPages?settings.digitalSpreadSize:settings.fontSize);
-  const changeSize=(n:number)=>{if(Number.isFinite(n)&&n>=1)onUpdateSettings(pageMode?(twoPages?{mushafSpreadSize:n}:{mushafFontSize:n}):(twoPages?{digitalSpreadSize:n}:{fontSize:n}));};
+  const changeSize=(n:number)=>{if(Number.isFinite(n)&&n>=1)onUpdateSettings(pageMode?(twoPages?{mushafSpreadSize:Math.min(n,60)}:{mushafFontSize:Math.min(n,96)}):(twoPages?{digitalSpreadSize:n}:{fontSize:n}));};
+  const bookViewport=useRef<HTMLDivElement>(null);
+  const [bookWidth,setBookWidth]=useState(360);
+  useLayoutEffect(()=>{
+    if(!pageMode||!bookViewport.current)return;
+    const element=bookViewport.current;
+    const measure=()=>setBookWidth(element.clientWidth);
+    measure();const observer=new ResizeObserver(measure);observer.observe(element);
+    return()=>observer.disconnect();
+  },[pageMode,fullPage]);
+  const bookZoom=Math.max(.5,Math.min(6,size/(twoPages?10:16)));
+  const leafScale=Math.max(.12,Math.min(1.2,(bookWidth-10)/(LEAF_WIDTH*(twoPages?2:1))))*bookZoom;
   const chosenReciter = reciters.find(r=>r.id===settings.selectedReciterId) ?? reciters[0];
   const selectedPage = pageForIndex(Math.max(0, verses.findIndex(v=>v.surah===currentSurah && v.ayah===(focusedAyah??1))));
   const shownPages = readingSpread(selectedPage,twoPages);
@@ -854,21 +866,20 @@ export function QuranView({
       {/* Mushaf Page Surface with Thin Turquoise & Gold Margins */}
       <div className={(pageMode?"noon-book-frame":"noon-digital-reader")+(twoPages?" noon-two-pages":" noon-one-page")}>
 
-        <div className="min-w-0">
+        <div ref={pageMode?bookViewport:undefined} className={pageMode?"noon-book-scroll":"min-w-0"}>
           {/* Verses Flow */}
           <div
             className="font-quran noon-quran-text text-justify select-text"
             style={{
-              fontSize: `${size}px`,
+              fontSize: pageMode?undefined:`${size}px`,
               '--qk-reader-color':
                 settings.darkMode && settings.fontColor === '#1A292B'
                   ? '#F3ECE0'
                   : settings.fontColor,
             } as React.CSSProperties}
           >
-            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>e.preventDefault()} onTouchStart={e=>{if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={e=>{const start=swipeRef.current;swipeRef.current=null;if(start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(null);}} onTouchCancel={()=>{swipeRef.current=null;setPinchStart(null);}}>
-            {pageGroups.map(group=><div key={group.page} className={pageMode?"noon-page noon-paper-"+settings.paperStyle:"noon-digital-leaf"}>
-            {group.items.map((verse) => {
+            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>e.preventDefault()} onTouchStart={e=>{if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={e=>{const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(null);}} onTouchCancel={()=>{swipeRef.current=null;setPinchStart(null);}}>
+            {pageGroups.map(group=>{const rendered=group.items.map((verse) => {
               const annotation=noteHighlight(notesForVerse.get(verse.id)??[]);
               const isReviewed = markers.review.includes(verse.id);
               const isMemorized = markers.memorized.includes(verse.id);
@@ -880,7 +891,7 @@ export function QuranView({
 
               return (
                 <span key={verse.id}>
-                {verse.ayah===1 && <span className="noon-surah-heading">سورة {getSurahMeta(verse.surah)?.name}</span>}
+                {verse.ayah===1 && <><span className="noon-surah-heading">{pageMode?<span className="noon-surah-title">سورة {getSurahMeta(verse.surah)?.name}</span>:<>سورة {getSurahMeta(verse.surah)?.name}</>}</span>{pageMode&&verse.surah!==1&&verse.surah!==9&&verses[0]?.text&&<span className="noon-printed-basmala" aria-label={verses[0].text}>{verses[0].text}</span>}</>}
                 <span
                   key={verse.id}
                   ref={(el) => {
@@ -960,8 +971,9 @@ export function QuranView({
                   )}{' '}
                 </span></span>
               );
+            });
+            return pageMode?<MushafLeaf key={group.page} page={group.page} surah={getSurahMeta(group.items[0]?.surah??1)?.name??''} juz={group.items[0]?.juz??1} style={settings.paperStyle} scale={leafScale} contentKey={group.items.map(v=>v.text).join(" ")}>{rendered}</MushafLeaf>:<div key={group.page} className="noon-digital-leaf">{rendered}<div className="noon-page-number">{toArabicDigits(group.page)}</div></div>;
             })}
-            {<div className="noon-page-number">{toArabicDigits(group.page)}</div>}</div>)}
             {pageMode&&shownPages.includes(ribbonPage)&&<span className="noon-red-ribbon" title="علامة آخر قراءة" aria-label="علامة آخر قراءة"/>}
             </div>
           </div>
@@ -976,10 +988,10 @@ export function QuranView({
         <button type="button" className="noon-action" onClick={openSelected}>خيارات المحدد</button>
         <button type="button" aria-label="إلغاء التحديد" onClick={()=>setRange(null)}>×</button>
       </div>}
-      {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{toArabicDigits(size)} بكسل</div>}
+      {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{pageMode?toArabicDigits(Math.round(bookZoom*100))+"٪":toArabicDigits(size)+" بكسل"}</div>}
       <nav aria-label="التنقل في القراءة" className="noon-reader-nav">
         <button type="button" disabled={firstPage===1} onClick={()=>{changePage(firstPage-shownPages.length);window.scrollTo({top:0});}}>السابق</button>
-        <div className="noon-inline-zoom" dir="ltr"><button type="button" aria-label="تصغير" onClick={()=>changeSize(Math.max(1,size-1))}>−</button><span aria-label="حجم الخط">{toArabicDigits(size)}</span><button type="button" aria-label="تكبير" onClick={()=>changeSize(size+1)}>+</button></div>
+        <div className="noon-inline-zoom" dir="ltr"><button type="button" aria-label="تصغير" onClick={()=>changeSize(Math.max(1,size-1))}>−</button><span aria-label={pageMode?"تكبير المصحف":"حجم الخط"}>{pageMode?toArabicDigits(Math.round(bookZoom*100))+"٪":toArabicDigits(size)}</span><button type="button" aria-label="تكبير" onClick={()=>changeSize(size+1)}>+</button></div>
         <button type="button" disabled={shownPages.includes(604)} onClick={()=>{changePage(firstPage+shownPages.length);window.scrollTo({top:0});}}>التالي</button>
       </nav>
       {/* Synchronized Islam Sobhi Audio Player Bar */}
