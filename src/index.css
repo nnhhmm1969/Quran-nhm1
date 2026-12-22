@@ -413,7 +413,6 @@
 
 /* Light sky-blue option surfaces, independent from the surrounding parchment. */
 .qk-app .qk-home-option,.qk-app .qk-index-option,.qk-app .noon-action{background:var(--qk-options,#e3eff3)}
-.qk-home-hero{object-position:25% 50%;transform:translateX(7%) scale(1.09)}
 .qk-index-table{border:4px double #43839a;border-radius:5px;padding:3px;background:color-mix(in srgb,var(--qk-default-bg,#f6efe0) 94%,#867a60)}
 .qk-index-table th,.qk-index-table td{border:1px solid #43839a55;padding:3px;white-space:nowrap}
 .qk-index-table th{font-size:.78rem;color:#135d66;background:var(--qk-options,#e3eff3)}

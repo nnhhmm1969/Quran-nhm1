@@ -23,16 +23,7 @@ export function HomeView({ onNavigate, onSettings }: HomeViewProps) {
   return <section aria-label="الصفحة الرئيسية" className="space-y-4">
     <button type="button" onClick={() => onNavigate('quranHome')} className="w-full overflow-hidden rounded-2xl border-2 border-[#C8A24E]/80 bg-[#135D66] text-white text-right shadow-md cursor-pointer">
       <div className="relative">
-        <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="مصحف مفتوح على رحل" className="qk-home-hero w-full h-40 sm:h-56 object-cover" />
-        <div className="absolute top-2 left-2 flex max-w-[46%] flex-col items-center gap-1.5">
-          <div className="rounded-full p-[3px] bg-[#C8A24E] shadow-lg w-[68px] h-[68px] sm:w-20 sm:h-20">
-            <img src="/assets/aistudio/Screenshot_________________Gallery_0812a60d.jpg" alt="صورة الإمام" className="w-full h-full rounded-full object-cover" />
-          </div>
-          <span className="max-w-full rounded-lg border border-[#C8A24E]/80 bg-[#FBF6E8]/95 dark:bg-[#142B2E]/95 px-2 py-1 text-center font-display-ar font-bold text-[12px] sm:text-sm leading-snug text-[#675425] dark:text-[#E8D39B]">
-            <span className="block">الإمام المهدي المنتظر</span>
-            <span className="block">ناصر محمد اليماني</span>
-          </span>
-        </div>
+        <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="مصحف مفتوح على رحل" className="w-full h-40 sm:h-56 object-cover" />
       </div>
       <div className="flex items-center justify-between p-4"><span><span className="block font-display-ar text-xl font-bold">القرآن العظيم</span><span className="block text-sm opacity-90">القراءة والمصحف والتلاوات والحفظ</span></span><ArrowLeft size={20}/></div>
     </button>
