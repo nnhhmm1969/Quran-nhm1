@@ -72,7 +72,11 @@ import type {
 import { AyahMedallion } from './AyahMedallion';
 import { QuranIndexDrawer } from './QuranIndexDrawer';
 
+export type ReaderTool = {kind:'quiet'} | {kind:'ribbons'} | {kind:'journey';query:string};
+
 interface QuranViewProps {
+  initialTool?: ReaderTool;
+  onInitialToolOpened: () => void;
   pageMode: boolean;
   notes: NoteItem[];
   onExit:()=>void;
@@ -135,7 +139,7 @@ function getDynamicQuoteModalSize(quoteLength: number): string {
 }
 
 export function QuranView({
-  pageMode, audioOnOpen, onAudioOpened, notes, onExit, onEditNote,
+  pageMode, audioOnOpen, onAudioOpened, notes, onExit, onEditNote, initialTool, onInitialToolOpened,
   quranStatus,
   verses,
   copyrightNotice,
@@ -180,6 +184,13 @@ export function QuranView({
   const [keepAwake,setKeepAwake]=useState(false);
   useEffect(()=>{let lock:any;let gone=false; if(keepAwake&&'wakeLock' in navigator){(navigator as any).wakeLock.request('screen').then((l:any)=>{if(gone)l.release();else lock=l;}).catch(()=>{});}return()=>{gone=true;lock?.release();};},[keepAwake]);
   useEffect(()=>{setFullPage(false);setReaderOptions(false);},[pageMode]);
+  useEffect(()=>{
+    if(!initialTool)return;
+    if(initialTool.kind==='quiet'){setQuiet(true);setFullPage(true);}
+    else if(initialTool.kind==='ribbons'){setRibbonTarget({surah:currentSurah,ayah:focusedAyah??1});setRibbonsOpen(true);}
+    else if(initialTool.kind==='journey'){setJourney(initialTool.query);setJourneyLimit(40);}
+    onInitialToolOpened();
+  },[initialTool]);
   const twoPages=pageMode?settings.mushafTwoPages:settings.digitalTwoPages;
   const setTwoPages=(v:boolean)=>{onUpdateSettings(pageMode?{mushafTwoPages:v}:{digitalTwoPages:v});};
 

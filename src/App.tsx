@@ -47,7 +47,8 @@ import { toArabicDigits } from './utils/arabicText';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
 const HifzView=lazy(()=>import('./components/HifzView').then(m=>({default:m.HifzView})));
 import { HomeView, QuranHomeView } from './components/HomeView';
-import { QuranView } from './components/QuranView';
+import { QuranView, type ReaderTool } from './components/QuranView';
+import { QuranToolsView } from './components/QuranToolsView';
 import { BayanView } from './components/BayanView';
 import { NotesView } from './components/NotesView';
 import { AiAssistantView } from './components/AiAssistantView';
@@ -71,19 +72,21 @@ export default function App() {
   const activeRef=useRef<SectionId>('home'),trailRef=useRef<SectionId[]>([]);
   const setActiveSection=useCallback((section:SectionId)=>{
     if(activeRef.current===section)return;
-    if(section==='search')setSearchScope(activeRef.current==='bayan'?'bayan':['quranHome','quran','mushaf','hifz'].includes(activeRef.current)?'quran':'all');
+    if(section==='search')setSearchScope(activeRef.current==='bayan'?'bayan':['quranHome','quranTools','quran','mushaf','hifz'].includes(activeRef.current)?'quran':'all');
     trailRef.current=[...trailRef.current,activeRef.current];
     setSectionTrail(trailRef.current);activeRef.current=section;setSection(section);
     window.scrollTo({top:0});
   },[]);
   const goBackSection=useCallback(()=>{
-    const previous=trailRef.current.at(-1)??(['quran','mushaf','hifz'].includes(activeRef.current)?'quranHome':'home');
+    const previous=trailRef.current.at(-1)??(['quran','mushaf','hifz','quranTools'].includes(activeRef.current)?'quranHome':'home');
     if(previous===activeRef.current)return false;
     trailRef.current=trailRef.current.slice(0,-1);setSectionTrail(trailRef.current);
     activeRef.current=previous;setSection(previous);window.scrollTo({top:0});return true;
   },[]);
 
   const [hifzInitial,setHifzInitial]=useState<string|undefined>();
+  const [hifzInitialTab,setHifzInitialTab]=useState<'practice'|'review'>('practice');
+  const [readerTool,setReaderTool]=useState<ReaderTool>();
   const [bayanAdmin,setBayanAdmin]=useState(false);
   const returnSection=sectionTrail.at(-1)??null;
   useEffect(()=>{if(activeSection!=='bayan')setBayanAdmin(false);},[activeSection]);
@@ -507,10 +510,10 @@ export default function App() {
     if(target){const url=new URL(window.location.href);url.searchParams.delete('delegation');window.history.replaceState(window.history.state,'',url);}
   },[]);
   const activeNavTitle =
-    activeSection === 'hifz' ? 'مركز الحفظ والتسميع' : activeSection === 'quran' ? 'القرآن الرقمي' : activeSection === 'mushaf' ? 'المصحف الكريم' : NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
+    activeSection === 'quranTools' ? 'أدوات مساعدة' : activeSection === 'hifz' ? 'مركز الحفظ والتسميع' : activeSection === 'quran' ? 'القرآن الرقمي' : activeSection === 'mushaf' ? 'المصحف الكريم' : NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
 
   const colorScope:SettingsScope=audioLibraryOpen?'audio':activeSection;
-  const colors={...(colorScope==='forum'?FORUM_THEME:{}),...settings.themeColors,...(['quran','mushaf','hifz','audio'].includes(colorScope)?settings.sectionColors?.quranHome:{}),...(colorScope==='home'?{}:settings.sectionColors?.[colorScope])};
+  const colors={...(colorScope==='forum'?FORUM_THEME:{}),...settings.themeColors,...(['quran','mushaf','hifz','audio','quranTools'].includes(colorScope)?settings.sectionColors?.quranHome:{}),...(colorScope==='home'?{}:settings.sectionColors?.[colorScope])};
   const palette={'--qk-options':colors.options??(settings.darkMode?'#203c41':'#e3eff3'),'--qk-handle-size':Math.max(14,Math.min(30,settings.selectionHandleSize??20))+'px','--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{}),...(colors.paper?{'--qk-paper':colors.paper}:{}),...(colors.ornament?{'--qk-ornament':colors.ornament}:{}),...(colors.ornamentDetail?{'--qk-ornament-detail':colors.ornamentDetail}:{}),...(colors.surahPanel?{'--qk-surah-panel':colors.surahPanel}:{}),...(colors.verseMarker?{'--qk-verse-marker':colors.verseMarker}:{}),...(colors.selectionHandle?{'--qk-selection-handle':colors.selectionHandle}:{}),...(colors.selectionHighlight?{'--qk-selection-highlight':colors.selectionHighlight}:{})} as React.CSSProperties;
   return (
     <div style={palette} className={'qk-app min-h-screen flex transition-colors '+(colorScope==='forum'?'qk-forum-section ':'')+(colors.text?'qk-custom-text ':'')+(colors.surface?'qk-custom-surface ':'')+(colors.accent?'qk-custom-accent ':'')+(colors.border?'qk-custom-border ':'')}>
@@ -548,7 +551,7 @@ export default function App() {
           {/* Settings Gear Outside Sidebar in Top Header */}
           <button
             type="button"
-            onClick={() => openSettings(activeSection)}
+            onClick={() => openSettings(activeSection==='quranTools'?'quranHome':activeSection)}
             aria-label="الإعدادات"
             className="w-11 h-11 rounded-xl bg-[#EFE4CA] dark:bg-[#183034] border border-[#C8A24E]/75 hover:bg-[#E5D6B3] dark:hover:bg-[#204046] flex items-center justify-center text-[#135D66] dark:text-[#68C7D2] transition-colors cursor-pointer shrink-0"
           >
@@ -603,7 +606,7 @@ export default function App() {
           )}
           {activeSection === 'quranHome' && (
             <QuranHomeView
-              onNavigate={sec=>{if(sec==='hifz'){setHifzInitial(undefined);}setActiveSection(sec);}}
+              onNavigate={sec=>{if(sec==='hifz'){setHifzInitial(undefined);setHifzInitialTab('practice');}setActiveSection(sec);}}
               onResume={resumeReading}
               onAudio={()=>setAudioLibraryOpen(true)}
               onSettings={() => openSettings('quranHome')}
@@ -613,7 +616,19 @@ export default function App() {
             />
           )}
 
-          {activeSection==='hifz'&&<Suspense fallback={<p>جارٍ فتح مركز الحفظ…</p>}><HifzView verses={verses} settings={settings} reciters={reciters} initial={hifzInitial}
+          {activeSection==='quranTools'&&<QuranToolsView
+            settings={settings}
+            ready={quranStatus==='valid'}
+            onBack={()=>requestAppBack()}
+            onReaderTool={tool=>{setReaderTool(tool);resumeReading();}}
+            onResumeWord={()=>{const pos=loadLocalJson<{surah:number;ayah:number;wordIndex:number}|null>('qk_resume_word',null);if(pos&&verses.some(v=>v.surah===pos.surah&&v.ayah===pos.ayah))navigateToMushaf(pos.surah,pos.ayah);else resumeReading();}}
+            onAudio={()=>{setAudioOnOpen(true);resumeReading();}}
+            onNotes={()=>setActiveSection('notes')}
+            onReview={()=>{setHifzInitial(undefined);setHifzInitialTab('review');setActiveSection('hifz');}}
+            onProfiles={()=>openSettings('quranHome')}
+            onApplyProfile={handleUpdateSettings}
+          />}
+          {activeSection==='hifz'&&<Suspense fallback={<p>جارٍ فتح مركز الحفظ…</p>}><HifzView verses={verses} settings={settings} reciters={reciters} initial={hifzInitial} initialTab={hifzInitialTab}
             onExit={()=>{requestAppBack();}}
             onSettings={()=>openSettings('hifz')}
             onRead={v=>{setHifzInitial(v.id);setCurrentSurah(v.surah);setFocusedAyah(v.ayah);setActiveSection('quran');}}
@@ -625,6 +640,8 @@ export default function App() {
               notes={notes}
               onExit={()=>{goBackSection();}}
               onEditNote={note=>setNoteModalState({open:true,editingNote:note,location:note.location})}
+              initialTool={readerTool}
+              onInitialToolOpened={()=>setReaderTool(undefined)}
               audioOnOpen={audioOnOpen}
               onAudioOpened={() => setAudioOnOpen(false)}
               quranStatus={quranStatus}
@@ -663,7 +680,7 @@ export default function App() {
               }
               onOpenPdfPage={openPdfPageInBayan}
               onGoToBayanSection={() => setActiveSection('bayan')}
-              onGoToHifz={v=>{setHifzInitial(v.id);setActiveSection('hifz');}}
+              onGoToHifz={v=>{setHifzInitial(v.id);setHifzInitialTab('practice');setActiveSection('hifz');}}
             />
           )}
 
@@ -753,7 +770,7 @@ export default function App() {
       </div>
 
       <nav aria-label="التنقل السريع" className="noon-bottom">
-        {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={(section===activeSection||section==="quranHome"&&(activeSection==="quran"||activeSection==="mushaf"))?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
+        {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={(section===activeSection||section==="quranHome"&&(activeSection==="quran"||activeSection==="mushaf"||activeSection==="quranTools"))?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
       <AudioLibrary open={audioLibraryOpen} onOpen={()=>setAudioLibraryOpen(true)} onRead={(surah)=>{setCurrentSurah(surah);setFocusedAyah(1);setActiveSection("quran");}} onClose={()=>setAudioLibraryOpen(false)} reciters={reciters} reciterId={settings.selectedReciterId} onReciter={selectedReciterId=>handleUpdateSettings({selectedReciterId})} onSettings={()=>{openSettings("audio");}}/>

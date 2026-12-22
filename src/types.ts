@@ -1,4 +1,4 @@
-export type SectionId = 'home' | 'quranHome' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search' | 'hifz';
+export type SectionId = 'home' | 'quranHome' | 'quranTools' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search' | 'hifz';
 
 export type SettingsScope = SectionId | 'audio';
 

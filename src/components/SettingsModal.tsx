@@ -29,7 +29,7 @@ interface SettingsModalProps {
 }
 
 const labels:Record<SettingsScope,string>={
-  home:'الإعدادات العامة',quranHome:'إعدادات القرآن العظيم',quran:'إعدادات القرآن الرقمي',mushaf:'إعدادات المصحف الكريم',audio:'إعدادات القرآن بالصوت',
+  home:'الإعدادات العامة',quranHome:'إعدادات القرآن العظيم',quranTools:'إعدادات الأدوات المساعدة',quran:'إعدادات القرآن الرقمي',mushaf:'إعدادات المصحف الكريم',audio:'إعدادات القرآن بالصوت',
   hifz:'إعدادات الحفظ والتسميع',bayan:'إعدادات البيان الحق للقرآن',forum:'إعدادات المنتدى',notes:'إعدادات الملاحظات',ai:'إعدادات الذكاء الاصطناعي',search:'إعدادات البحث'
 };
 const quranChildren:SettingsScope[]=['quran','mushaf','audio','hifz'];

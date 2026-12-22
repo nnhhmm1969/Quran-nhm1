@@ -74,6 +74,10 @@ export function QuranHomeView({ onNavigate, onSettings, onResume, onAudio, curre
       {label:'الإعدادات', icon:Settings, detail:'ضبط إعدادات القرآن والمصحف والصوت', onClick:onSettings},
       {label:'مركز الحفظ والتسميع', icon:BookMarked, detail:'التدريب والحفظ ومراجعة الآيات', onClick:()=>onNavigate('hifz')},
     ]}/>
+    <button type="button" onClick={()=>onNavigate('quranTools')} className="qk-home-option flex w-full items-center gap-3 text-right rounded-2xl border border-[#C8A24E]/60 px-4 py-3 shadow-sm cursor-pointer">
+      <Sparkles className="w-7 h-7 text-[#135D66] dark:text-[#66C4CF] shrink-0"/>
+      <span className="flex-1"><span className="block font-display-ar font-bold text-lg">أدوات مساعدة</span><span className="block text-sm opacity-80">من تطوير الوفد المكرمين</span></span><ArrowLeft size={19}/>
+    </button>
     {indexTab && <QuranIndexDrawer key={indexTab} initialTab={indexTab} modal open onClose={()=>setIndexTab(null)} currentSurah={currentSurah} markers={markers} onNavigate={onVerse}/>}
   </section>;
 }

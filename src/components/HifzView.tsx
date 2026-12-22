@@ -10,7 +10,7 @@ import {dailyQueue,dueVerses,dayKey,streak,loadHifz,rateVerse,parseHifz,HIFZ_KEY
 import {getRecording,makeRecordedTimeline,localSyncedAudio,downloadSyncedAudio,recordedAtTime} from '../utils/recordedSync';
 import {AyahMedallion} from './AyahMedallion';
 
-type Props={verses:QuranVerse[];settings:AppSettings;reciters:ReciterConfig[];initial?:string;onExit:()=>void;onSettings:()=>void;onRead:(v:QuranVerse)=>void;onRecord:(v:QuranVerse)=>void};
+type Props={verses:QuranVerse[];settings:AppSettings;reciters:ReciterConfig[];initial?:string;initialTab?:'practice'|'review';onExit:()=>void;onSettings:()=>void;onRead:(v:QuranVerse)=>void;onRecord:(v:QuranVerse)=>void};
 type Speech={lang:string;processLocally?:boolean;interimResults:boolean;continuous:boolean;maxAlternatives?:number;onstart:(()=>void)|null;onaudiostart:(()=>void)|null;onresult:((e:any)=>void)|null;onerror:((e:any)=>void)|null;onend:(()=>void)|null;start:()=>void;abort:()=>void};
 type SpeechClass={new():Speech;available?:(options:{langs:string[];processLocally:boolean})=>Promise<string>;install?:(options:{langs:string[]})=>Promise<boolean>};
 type MicState='idle'|'checking'|'listening'|'error'|'ended'|'tested';
@@ -29,8 +29,8 @@ function micError(code:string):string{
 function speechClass():SpeechClass|undefined {return (window as any).SpeechRecognition??(window as any).webkitSpeechRecognition;}
 const ratings:[Rating,string][]=[['again','أعيد الحفظ'],['hard','صعب'],['good','جيد'],['easy','متقن']];
 const ar=toArabicDigits;
-export function HifzView({verses,settings,reciters,initial,onExit,onSettings,onRead,onRecord}:Props){
- const [data,setData]=useState(loadHifz);const [notice,setNotice]=useState('');const [tab,setTab]=useState<'today'|'practice'|'review'|'progress'>('practice');
+export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onSettings,onRead,onRecord}:Props){
+ const [data,setData]=useState(loadHifz);const [notice,setNotice]=useState('');const [tab,setTab]=useState<'today'|'practice'|'review'|'progress'>(initialTab??'practice');
  const [tabTrail,setTabTrail]=useState<(typeof tab)[]>([]);const [sessionOrigin,setSessionOrigin]=useState<typeof tab|null>(null);
  const [page,setPage]=useState(()=>pageForIndex(Math.max(0,verses.findIndex(v=>v.id===initial))));const [surah,setSurah]=useState(()=>verses.find(v=>v.id===initial)?.surah??1);
  const [mode,setMode]=useState<'page'|'surah'>('page');const [rangeStart,setRangeStart]=useState(0),[rangeEnd,setRangeEnd]=useState(0);const [queue,setQueue]=useState<string[]>(()=>initial?[initial]:verses.slice(PAGE_STARTS[0],PAGE_STARTS[1]).map(v=>v.id));const [position,setPosition]=useState(0);
