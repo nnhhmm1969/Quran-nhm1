@@ -469,7 +469,7 @@
 
 /* Bayan uses a distinct navy-and-gold reading identity without changing Quran. */
 @font-face{font-family:BayanNaskh;src:url('/assets/bayan-naskh.ttf') format('truetype');font-weight:700;font-display:swap}
-.qk-bayan-section{--bayan-navy:#15254c;--bayan-gold:#c5a363;--bayan-ink:#151f48;--bayan-cream:#faf2de}
+.qk-bayan-section{--bayan-navy:var(--bayan-custom-options,#15254c);--bayan-gold:#c5a363;--bayan-ink:#151f48;--bayan-cream:#faf2de}
 .qk-bayan-section .noon-bottom,.qk-forum-section .noon-bottom{background:#15254c!important;color:#f8eed7!important;border-color:#c5a363!important}
 .qk-bayan-section .noon-bottom button,.qk-forum-section .noon-bottom button{color:#f8eed7!important;background:transparent!important}
 .qk-bayan-section .noon-bottom button[aria-current],.qk-forum-section .noon-bottom button[aria-current]{background:#273c68!important}
@@ -531,3 +531,12 @@
 .bayan-menu{position:sticky;top:54px;width:min(94%,340px);align-self:flex-end;max-height:70dvh;overflow-y:auto;box-shadow:0 8px 18px #15254c22}
 .qk-app:has(.bayan-reader) .delegation-toast{display:none!important}
 @media(min-width:1024px){.qk-bayan-section:has(aside.lg\:w-64) .noon-bottom,.qk-forum-section:has(aside.lg\:w-64) .noon-bottom{right:256px}.qk-bayan-section:has(aside.lg\:w-20) .noon-bottom,.qk-forum-section:has(aside.lg\:w-20) .noon-bottom{right:80px}}
+/* Keep the side navigation legible when the forum applies its light text palette. */
+.qk-forum-section aside[aria-label="القائمة الجانبية"],.qk-bayan-section aside[aria-label="القائمة الجانبية"]{background:#101b38!important;color:#fff4dd!important;border-color:#c5a363!important}
+.qk-forum-section aside[aria-label="القائمة الجانبية"] button,.qk-bayan-section aside[aria-label="القائمة الجانبية"] button{background:var(--bayan-navy,#15254c)!important;color:#fff4dd!important;border-color:#b59659!important}
+.qk-forum-section aside[aria-label="القائمة الجانبية"] button span,.qk-bayan-section aside[aria-label="القائمة الجانبية"] button span,.qk-forum-section aside[aria-label="القائمة الجانبية"] span,.qk-bayan-section aside[aria-label="القائمة الجانبية"] span{color:#fff4dd!important}
+.qk-forum-section aside[aria-label="القائمة الجانبية"] button svg,.qk-bayan-section aside[aria-label="القائمة الجانبية"] button svg{color:#e3c47c!important}
+.qk-forum-section aside[aria-label="القائمة الجانبية"] button[aria-current=page],.qk-bayan-section aside[aria-label="القائمة الجانبية"] button[aria-current=page]{background:#2c456f!important;border-color:#edd08b!important}
+.bayan-reader .bayan-paper{transform-origin:right center;animation:bayan-page-flip .18s ease-out}
+@keyframes bayan-page-flip{from{transform:perspective(1000px) rotateY(-4deg) translateX(-3px);opacity:.75}to{transform:perspective(1000px) rotateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.bayan-reader .bayan-paper{animation:none}}
