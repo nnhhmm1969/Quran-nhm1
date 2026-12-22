@@ -1,3 +1,4 @@
+import encyclopediaVolumes from '../data/bayanEncyclopedia.json';
 import type { BayanPdfSummary, MatchedBayanQuote, PdfCitationRef } from '../types';
 import { normalizeArabicLoose } from './bayanMatcher';
 import { parseVerseQueryReference } from './arabicText';
@@ -98,7 +99,7 @@ export async function corpusVerseIds(surah:number){
 export async function downloadCorpus(includePdfs:boolean,onProgress:(done:number,total:number)=>void){
  const docs=await getCorpusManifest();if(typeof caches==='undefined')throw new Error('المتصفح لا يدعم التخزين المحلي.');
  const cache=await caches.open(BAYAN_CACHE);
- const names=['manifest.json','verse-links.json.gz','verse-statements-v2.json.gz',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?docs.map(d=>d.fileName):[])];
+ const names=['manifest.json','verse-links.json.gz','verse-statements-v2.json.gz',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?[...docs.map(d=>d.fileName),...encyclopediaVolumes.map(v=>v.file)]:[])];
  for(let i=0;i<names.length;i++){
   await cachedFetch(names[i]);
   if(!(await cache.match(BASE+names[i])))throw new Error('تعذر حفظ كل الملفات. تأكد من مساحة التخزين.');
