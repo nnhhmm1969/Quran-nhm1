@@ -161,6 +161,8 @@ export function NotesView({
           <span>العودة إلى الموضع في المصحف</span>
         </button>
       </div>
+      {!!item.topics?.length&&<div className="flex flex-wrap gap-1">{item.topics.map(t=><span className="noon-action text-xs" key={t}>{t}</span>)}</div>}
+      {!!item.linkedVerses?.length&&<div className="flex flex-wrap gap-1">{item.linkedVerses.map(id=>{const [surah,ayah]=id.split(':').map(Number);return <button className="noon-action text-xs" key={id} onClick={()=>onGoToLocation({scope:'ayah',surah,ayah})}>{getSurahMeta(surah)?.name} · {toArabicDigits(ayah)}</button>})}</div>}
     </article>
   );
 

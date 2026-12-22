@@ -5,7 +5,7 @@ import { ColorPickerModal } from './ColorPickerModal';
 
 type ColorField=[keyof ThemeColors,string,string];
 const appearance:ColorField[]=[
-  ['text','لون خط الواجهة','#1a292b'],['background','خلفية التطبيق','#f6efe0'],['surface','خلفية القوائم والأزرار','#fbf6e8'],['accent','لون الأيقونات والخيارات','#135d66'],['border','لون الحدود','#c8a24e']
+  ['text','لون خط الواجهة','#1a292b'],['background','خلفية التطبيق','#f6efe0'],['surface','خلفية القوائم','#fbf6e8'],['options','خلفية الخيارات والأزرار','#e3eff3'],['accent','لون الأيقونات والخيارات','#135d66'],['border','لون الحدود','#c8a24e']
 ];
 const quranColors:ColorField[]=[
   ['quran','لون النص القرآني','#1a292b'],['divine','لون أسماء الله','#9b3242'],['written','تظليل الملاحظة الكتابية','#43b86b'],['voice','تظليل التسجيل الصوتي','#4199e4'],['both','تظليل الملاحظة والتسجيل','#24bcb0'],['verseMarker','لون علامات الآيات','#26757c'],['selectionHandle','لون مؤشري تحديد النص','#135d66'],['selectionHighlight','لون تظليل النص المحدد','#8ecad1']

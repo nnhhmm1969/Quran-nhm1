@@ -410,3 +410,49 @@
 /* Color only; do not change glyphs, font, joining or word selection geometry. */
 .noon-tajweed-letter{display:inline;font:inherit;letter-spacing:inherit;text-decoration:inherit}
 .dark .noon-tajweed-letter{filter:brightness(1.6)}
+
+/* Light sky-blue option surfaces, independent from the surrounding parchment. */
+.qk-app .qk-home-option,.qk-app .qk-index-option,.qk-app .noon-action{background:var(--qk-options,#e3eff3)}
+.qk-home-hero{object-position:25% 50%;transform:translateX(7%) scale(1.09)}
+.qk-index-table{border:4px double #43839a;border-radius:5px;padding:3px;background:color-mix(in srgb,var(--qk-default-bg,#f6efe0) 94%,#867a60)}
+.qk-index-table th,.qk-index-table td{border:1px solid #43839a55;padding:3px;white-space:nowrap}
+.qk-index-table th{font-size:.78rem;color:#135d66;background:var(--qk-options,#e3eff3)}
+.qk-index-table td{font-size:.83rem}
+.qk-index-table td:first-child{width:43%;white-space:normal}
+.qk-index-table td button{font-size:1.22rem;line-height:1.45}
+.qk-index-table tr{cursor:pointer}.qk-index-table tr:hover,.qk-index-active{background:var(--qk-options,#e3eff3)}
+.qk-index-num{color:#135d66;font-weight:700}
+.dark .qk-index-num,.dark .qk-index-table th{color:#8fdee6}
+.qk-app .noon-ayah-medallion b,.qk-app .noon-print-leaf .noon-ayah-medallion b{font-family:Arial,Tahoma,sans-serif!important;font-weight:400;color:#111!important;-webkit-text-stroke:var(--qk-weight,0px) currentColor}
+.dark .qk-app .noon-ayah-medallion b{color:#f5f0e8!important}
+.noon-quran-text [data-quran-word]{-webkit-text-stroke:var(--qk-weight,0px) currentColor}
+.qk-app .noon-reader-dropdown .noon-reader-option{border:1px solid #135d6680;border-radius:9px;background:var(--qk-options,#e3eff3);margin:4px 0;min-height:39px;padding:6px 9px}
+.noon-reader-shell .noon-digital-reader .noon-surah-heading{border:3px double #43839a;background:var(--qk-surah-panel,#e3eff3);border-radius:12px 4px 12px 4px;padding:4px 10px}
+.dark .noon-reader-shell .noon-digital-reader .noon-surah-heading{background:#203c41}
+.noon-digital-leaf{min-width:0}
+.noon-book-scroll{justify-content:safe center}
+.noon-page-spread,.noon-digital-spread,.noon-reader-text{transform-origin:50% 50%}
+.noon-quran-text [data-quran-word],.qk-app .noon-quran-text .noon-ayah-medallion b{-webkit-text-stroke:var(--qk-weight,0px) var(--qk-weight-ink,currentColor)}
+.hifz-center .hifz-tab[data-tab="today"]{background:#e0eee0}
+.hifz-center .hifz-tab[data-tab="practice"]{background:#dceef3}
+.hifz-center .hifz-tab[data-tab="review"]{background:#f5e6d3}
+.hifz-center .hifz-tab[data-tab="progress"]{background:#ebe2f4}
+.hifz-center .hifz-tab[aria-pressed=true]{box-shadow:inset 0 -3px #135d66;font-weight:700}
+.qk-mic-wrap{display:flex;align-items:center;flex-direction:column;gap:7px;padding:8px}
+.qk-mic{width:70px;height:70px;border-radius:50%;display:grid;place-content:center;background:#135d66;color:white;box-shadow:0 0 0 6px #d9edef,0 5px 12px #123d4430}
+.qk-mic[aria-pressed=true]{background:#9d4148;box-shadow:0 0 0 6px #f2dcd9}
+.qk-mic-wrap span{font-size:.85rem;color:#135d66}
+.qk-hifz-reveal .noon-action:nth-child(-n+2){background:#e1edf7}
+.qk-hifz-reveal .noon-action:nth-child(n+3){background:#e1eee3}
+.qk-hifz-extra .noon-action:first-child{background:#ebe2f4}
+.qk-hifz-extra .noon-action:nth-child(2){background:#f3e7ca}
+.dark .hifz-center :is(.hifz-tab,.qk-hifz-reveal .noon-action,.qk-hifz-extra .noon-action){color:#1a292b}
+.dark .qk-mic-wrap span{color:#a5dbe0}
+.qk-search-match{background:#e3d59b;color:inherit;border-radius:3px;padding:0 1px}
+.dark .qk-search-match{background:#735f29}
+.qk-quiet .noon-reader-toolbar,.qk-quiet .noon-reader-nav,.qk-quiet .noon-audio-mini{display:none!important}
+.qk-quiet-exit{position:fixed;top:calc(5px + var(--qk-safe-top));left:8px;z-index:76;font-size:12px;opacity:.8}
+.qk-named-ribbon{position:absolute;top:0;width:14px;height:48px;clip-path:polygon(0 0,100% 0,100% 100%,50% 81%,0 100%);z-index:3;box-shadow:1px 1px 3px #0003}
+.noon-reader-shell .noon-digital-reader .noon-surah-heading{background:var(--qk-surah-panel,transparent) url('/assets/madinah-surah-cartouche.webp') center/100% 100% no-repeat;border:0;border-radius:0;min-height:32px;padding:5px 12%;text-align:center}
+.qk-app .noon-reader-dropdown .noon-reader-option{gap:8px;justify-content:flex-start}
+.qk-app .noon-reader-dropdown .noon-reader-option svg{flex-shrink:0;color:#135d66}

@@ -66,10 +66,12 @@ function bayanAdminFetch(url:string,init:RequestInit){
 }
 export default function App() {
   const [activeSection,setSection]=useState<SectionId>('home');
+  const [searchScope,setSearchScope]=useState<'quran'|'bayan'|'all'>('all');
   const [sectionTrail,setSectionTrail]=useState<SectionId[]>([]);
   const activeRef=useRef<SectionId>('home'),trailRef=useRef<SectionId[]>([]);
   const setActiveSection=useCallback((section:SectionId)=>{
     if(activeRef.current===section)return;
+    if(section==='search')setSearchScope(activeRef.current==='bayan'?'bayan':['quranHome','quran','mushaf','hifz'].includes(activeRef.current)?'quran':'all');
     trailRef.current=[...trailRef.current,activeRef.current];
     setSectionTrail(trailRef.current);activeRef.current=section;setSection(section);
     window.scrollTo({top:0});
@@ -509,7 +511,7 @@ export default function App() {
 
   const colorScope:SettingsScope=audioLibraryOpen?'audio':activeSection;
   const colors={...(colorScope==='forum'?FORUM_THEME:{}),...settings.themeColors,...(['quran','mushaf','hifz','audio'].includes(colorScope)?settings.sectionColors?.quranHome:{}),...(colorScope==='home'?{}:settings.sectionColors?.[colorScope])};
-  const palette={'--qk-handle-size':Math.max(14,Math.min(30,settings.selectionHandleSize??20))+'px','--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{}),...(colors.paper?{'--qk-paper':colors.paper}:{}),...(colors.ornament?{'--qk-ornament':colors.ornament}:{}),...(colors.ornamentDetail?{'--qk-ornament-detail':colors.ornamentDetail}:{}),...(colors.surahPanel?{'--qk-surah-panel':colors.surahPanel}:{}),...(colors.verseMarker?{'--qk-verse-marker':colors.verseMarker}:{}),...(colors.selectionHandle?{'--qk-selection-handle':colors.selectionHandle}:{}),...(colors.selectionHighlight?{'--qk-selection-highlight':colors.selectionHighlight}:{})} as React.CSSProperties;
+  const palette={'--qk-options':colors.options??(settings.darkMode?'#203c41':'#e3eff3'),'--qk-handle-size':Math.max(14,Math.min(30,settings.selectionHandleSize??20))+'px','--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{}),...(colors.paper?{'--qk-paper':colors.paper}:{}),...(colors.ornament?{'--qk-ornament':colors.ornament}:{}),...(colors.ornamentDetail?{'--qk-ornament-detail':colors.ornamentDetail}:{}),...(colors.surahPanel?{'--qk-surah-panel':colors.surahPanel}:{}),...(colors.verseMarker?{'--qk-verse-marker':colors.verseMarker}:{}),...(colors.selectionHandle?{'--qk-selection-handle':colors.selectionHandle}:{}),...(colors.selectionHighlight?{'--qk-selection-highlight':colors.selectionHighlight}:{})} as React.CSSProperties;
   return (
     <div style={palette} className={'qk-app min-h-screen flex transition-colors '+(colorScope==='forum'?'qk-forum-section ':'')+(colors.text?'qk-custom-text ':'')+(colors.surface?'qk-custom-surface ':'')+(colors.accent?'qk-custom-accent ':'')+(colors.border?'qk-custom-border ':'')}>
       {/* Right-Side Sidebar (RTL) */}
@@ -738,6 +740,7 @@ export default function App() {
 
           {activeSection === 'search' && (
             <SmartSearchView
+              scope={searchScope}
               semanticEnabled={settings.searchSemantic}
               onOpenPdfPage={openPdfPageInBayan}
               quranLoaded={quranStatus === 'valid'}
@@ -757,6 +760,7 @@ export default function App() {
       <DelegationWelcome settings={settings} onUpdate={handleUpdateSettings} section={activeSection} blocked={settingsOpen||noteModalState.open||recordingModalState.open} onVerse={()=>navigateToMushaf(13,28)}/>
       {/* Global Settings Modal */}
       <SettingsModal
+        verses={verses}
         open={settingsOpen}
         scope={settingsScope}
         getPersonalBackup={getPersonalBackup}

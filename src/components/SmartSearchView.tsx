@@ -1,3 +1,4 @@
+import {SearchHighlight} from './SearchHighlight';
 import { BayanCorpusSearch } from './BayanCorpusSearch';
 import { useState,useEffect } from 'react';
 import {loadLocalJson,saveLocalJson} from '../utils/offlineStore';
@@ -8,6 +9,7 @@ import { searchQuranMode, type SearchMatchItem } from '../utils/searchEngine';
 import { parseVerseQueryReference, toArabicDigits } from '../utils/arabicText';
 
 interface SmartSearchViewProps {
+  scope:'quran'|'bayan'|'all';
   semanticEnabled: boolean;
   quranLoaded: boolean;
   verses: QuranVerse[];
@@ -16,20 +18,22 @@ interface SmartSearchViewProps {
 }
 
 export function SmartSearchView({
-  semanticEnabled,
+  scope,semanticEnabled,
   quranLoaded,
   verses,
   onGoToVerse,
   onOpenPdfPage,
 }: SmartSearchViewProps) {
   const prior=loadLocalJson<{domain:'quran'|'bayan'|null;mode:'partial'|'exact'|'smart';query:string;results:SearchMatchItem[];searched:boolean}>('qk_search_recent',{domain:null,mode:'partial',query:'',results:[],searched:false});
-  const [domain,setDomain]=useState<'quran'|'bayan'|null>(prior.domain);
+  const domain=scope==='all'?null:scope;
+  const [submitted,setSubmitted]=useState<{query:string;mode:'literal'|'partial'|'smart';serial:number}|null>(null);
+  const [limit,setLimit]=useState(40);
   const [mode,setMode]=useState<'partial'|'exact'|'smart'>(prior.mode);
   const [query, setQuery] = useState(prior.query);
-  const [exactResults, setExactResults] = useState<SearchMatchItem[]>(prior.results);
+  const [exactResults, setExactResults] = useState<SearchMatchItem[]>([]);
   const [relatedResults, setRelatedResults] = useState<SearchMatchItem[]>([]);
-  const [searched, setSearched] = useState(prior.searched);
-  useEffect(()=>saveLocalJson("qk_search_recent",{domain,mode,query,results:exactResults,searched}),[domain,mode,query,exactResults,searched]);
+  const [searched, setSearched] = useState(false);
+  useEffect(()=>saveLocalJson("qk_search_recent",{domain,mode,query,results:exactResults.slice(0,40),searched}),[domain,mode,query,exactResults,searched]);
   const [loadingSemantic, setLoadingSemantic] = useState(false);
   const [semanticError, setSemanticError] = useState<string | null>(null);
 
@@ -39,7 +43,8 @@ export function SmartSearchView({
     if (!trimmed) return;
 
     setSemanticError(null);
-    setSearched(true);
+    setSearched(true);setLimit(40);
+    if(scope==='all')setSubmitted(x=>({query:trimmed,mode:mode==='exact'?'literal':mode,serial:(x?.serial??0)+1}));
 
     if (!quranLoaded || verses.length === 0) {
       setExactResults([]);
@@ -85,17 +90,16 @@ export function SmartSearchView({
     }
   };
 
-  if(!domain)return <section className="space-y-3"><h1 className="font-display-ar font-bold text-2xl">البحث</h1><button className="noon-action w-full min-h-14" onClick={()=>setDomain('quran')}>البحث في القرآن</button><button className="noon-action w-full min-h-14" onClick={()=>setDomain('bayan')}>البحث في البيان</button></section>;
-  if(domain==='bayan')return <section className="space-y-3"><button className="noon-action" onClick={()=>setDomain(null)}>رجوع إلى البحث</button><BayanCorpusSearch onOpenPdfPage={onOpenPdfPage} onGoToVerse={onGoToVerse}/></section>;
+  if(scope==='bayan')return <BayanCorpusSearch onOpenPdfPage={onOpenPdfPage} onGoToVerse={onGoToVerse}/>;
   return (
     <section aria-label="البحث الذكي" className="space-y-5">
-      <button className="noon-action" onClick={()=>setDomain(null)}>رجوع إلى البحث</button>
+
 
       <div className="rounded-2xl bg-[#FAF3E1] dark:bg-[#132427] border-2 border-[#C8A24E]/80 p-5 space-y-4">
         <div>
           <h2 className="font-display-ar font-bold text-2xl flex items-center gap-2.5">
             <Search className="w-6 h-6 text-[#135D66] dark:text-[#57B8C4]" />
-            <span>البحث في القرآن</span>
+            <span>{scope==='all'?'البحث في القرآن والبيان':'البحث في القرآن'}</span>
           </h2>
           <p className="text-sm text-[#4F6264] dark:text-[#A3B8BA] mt-1">
             ابحث بكلمة أو عبارة من آية، أو اسم السورة ورقم الآية (مثل: البقرة ٢٥٥)، أو بصياغة طبيعية عن موضوع (مثل: آيات عن الصبر).
@@ -138,7 +142,7 @@ export function SmartSearchView({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display-ar font-bold text-lg">
-                نتائج البحث ({toArabicDigits(exactResults.length)})
+                نتائج القرآن ({toArabicDigits(exactResults.length)})
               </h3>
               {mode==='smart'&&semanticEnabled&&query.trim() && relatedResults.length === 0 && !loadingSemantic && (
                 <button
@@ -160,7 +164,7 @@ export function SmartSearchView({
               </p>
             ) : (
               <div className="space-y-2.5">
-                {exactResults.map((item) => (
+                {exactResults.slice(0,limit).map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -176,9 +180,10 @@ export function SmartSearchView({
                         <span>فتح الموضع</span>
                       </span>
                     </div>
-                    <p className="font-quran text-2xl leading-loose">{item.text}</p>
+                    <p className="font-quran text-2xl leading-loose"><SearchHighlight text={item.text} query={query}/></p>
                   </button>
                 ))}
+                {exactResults.length>limit&&<button className="noon-action w-full" onClick={()=>setLimit(n=>n+40)}>عرض مزيد من النتائج · {toArabicDigits(exactResults.length-limit)}</button>}
               </div>
             )}
           </div>
@@ -219,7 +224,7 @@ export function SmartSearchView({
                           <span>فتح الموضع</span>
                         </span>
                       </div>
-                      <p className="font-quran text-2xl leading-loose">{item.text}</p>
+                      <p className="font-quran text-2xl leading-loose"><SearchHighlight text={item.text} query={query}/></p>
                       {item.reason && (
                         <p className="text-xs text-[#435557] dark:text-[#BFD0D2]">{item.reason}</p>
                       )}
@@ -231,6 +236,7 @@ export function SmartSearchView({
           )}
         </div>
       )}
+      {scope==='all'&&submitted&&<BayanCorpusSearch request={submitted} onOpenPdfPage={onOpenPdfPage} onGoToVerse={onGoToVerse}/>}
     </section>
   );
 }

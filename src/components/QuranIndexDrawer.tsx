@@ -6,7 +6,8 @@ import {
   HIZB_METADATA,
   getSurahMeta,
 } from '../data/mushafMetadata';
-import { toArabicDigits } from '../utils/arabicText';
+import { pageForIndex } from '../data/pageStarts';
+import { stripDiacriticsForSearch, toArabicDigits } from '../utils/arabicText';
 import type { VerseMarkers } from '../types';
 
 interface QuranIndexDrawerProps {
@@ -53,7 +54,7 @@ export function QuranIndexDrawer({
   const filteredSurahs = filterText.trim()
     ? SURAH_METADATA.filter(
         (s) =>
-          s.name.includes(filterText.trim()) ||
+          stripDiacriticsForSearch(s.name).includes(stripDiacriticsForSearch(filterText.trim())) ||
           String(s.number) === filterText.trim() ||
           toArabicDigits(s.number) === filterText.trim()
       )
@@ -88,58 +89,6 @@ export function QuranIndexDrawer({
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 mb-4">
-        <button
-          type="button"
-          onClick={() => setTab('surahs')}
-          className={`px-3.5 py-2 rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
-            tab === 'surahs'
-              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
-              : 'bg-white/70 dark:bg-[#0D1A1C] border-[#C8A24E]/45'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>السور ({toArabicDigits(114)})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('ajza')}
-          className={`px-3.5 py-2 rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
-            tab === 'ajza'
-              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
-              : 'bg-white/70 dark:bg-[#0D1A1C] border-[#C8A24E]/45'
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>الأجزاء ({toArabicDigits(30)})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('ahzab')}
-          className={`px-3.5 py-2 rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
-            tab === 'ahzab'
-              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
-              : 'bg-white/70 dark:bg-[#0D1A1C] border-[#C8A24E]/45'
-          }`}
-        >
-          <Bookmark className="w-4 h-4" />
-          <span>الأحزاب ({toArabicDigits(60)})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('marks')}
-          className={`px-3.5 py-2 rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
-            tab === 'marks'
-              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
-              : 'bg-white/70 dark:bg-[#0D1A1C] border-[#C8A24E]/45'
-          }`}
-        >
-          <Star className="w-4 h-4" />
-          <span>العلامات</span>
-        </button>
-      </div>
-
       {/* Tab Content */}
       {tab === 'surahs' && (
         <div className="space-y-3">
@@ -150,40 +99,21 @@ export function QuranIndexDrawer({
             placeholder="تصفية باسم السورة أو رقمها..."
             className="w-full h-10 px-3.5 rounded-xl bg-white/90 dark:bg-[#0D1A1C] border border-[#C8A24E]/55 text-sm"
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-80 overflow-y-auto pl-1">
-            {filteredSurahs.map((s) => (
-              <button
-                key={s.number}
-                type="button"
-                onClick={() => {
-                  onNavigate(s.number, 1);
-                  onClose();
-                }}
-                className={`p-3 rounded-xl border text-right flex items-center justify-between transition-colors cursor-pointer ${
-                  currentSurah === s.number
-                    ? 'bg-[#D7ECEE] dark:bg-[#17484F] border-[#4AA1AC]'
-                    : 'bg-white/75 dark:bg-[#0D1A1C]/80 border-[#C8A24E]/40 hover:bg-[#EFE4CA] dark:hover:bg-[#1A3539]'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-full bg-[#135D66]/10 dark:bg-[#57B8C4]/15 border border-[#C8A24E]/60 flex items-center justify-center text-xs font-bold tabular-nums-ar">
-                    {toArabicDigits(s.number)}
-                  </span>
-                  <div>
-                    <div className="font-display-ar font-bold text-base">سورة {s.name}</div>
-                    <div className="text-xs text-[#5A6B6D] dark:text-[#A3B8BA]">
-                      {s.revelationType} · {toArabicDigits(s.ayahCount)} آية
-                    </div>
-                  </div>
-                </div>
-              </button>
-            ))}
+          <div className="qk-index-table">
+            <table className="w-full text-center" dir="rtl"><thead><tr><th>السورة</th><th>رقمها</th><th>الصفحة</th><th>النزول</th></tr></thead><tbody>
+            {filteredSurahs.map(s=>{
+              const page=pageForIndex(SURAH_METADATA.slice(0,s.number-1).reduce((n,x)=>n+x.ayahCount,0));
+              return <tr key={s.number} className={currentSurah===s.number?'qk-index-active':''} onClick={()=>{onNavigate(s.number,1);onClose();}}>
+                <td><button className="font-quran w-full text-right py-2 px-2" onClick={e=>{e.stopPropagation();onNavigate(s.number,1);onClose();}}>{s.name}</button></td>
+                <td className="qk-index-num">{toArabicDigits(s.number)}</td><td>{toArabicDigits(page)}</td><td>{s.revelationType}</td>
+              </tr>;
+            })}</tbody></table>
           </div>
         </div>
       )}
 
       {tab === 'ajza' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-80 overflow-y-auto pl-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2  pl-1">
           {JUZ_METADATA.map((j) => {
             const sMeta = getSurahMeta(j.startSurah);
             return (
@@ -207,7 +137,7 @@ export function QuranIndexDrawer({
       )}
 
       {tab === 'ahzab' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-80 overflow-y-auto pl-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2  pl-1">
           {HIZB_METADATA.map((h) => {
             const sMeta = getSurahMeta(h.startSurah);
             return (
@@ -233,7 +163,7 @@ export function QuranIndexDrawer({
       )}
 
       {tab === 'marks' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 max-h-80 overflow-y-auto">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 ">
           {[
             { title: 'مواضع الحفظ', list: markers.memorized, icon: CheckCircle2 },
             { title: 'مواضع المراجعة', list: markers.review, icon: RotateCcw },
@@ -276,6 +206,58 @@ export function QuranIndexDrawer({
           })}
         </div>
       )}
+      {/* Tabs */}
+      <div className="grid grid-cols-2 gap-2 mt-5">
+        <button
+          type="button"
+          onClick={() => setTab('surahs')}
+          className={`px-3 py-3 min-h-12 justify-center rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
+            tab === 'surahs'
+              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
+              : 'qk-index-option border-[#135D66]/40'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          <span>السور ({toArabicDigits(114)})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('ajza')}
+          className={`px-3 py-3 min-h-12 justify-center rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
+            tab === 'ajza'
+              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
+              : 'qk-index-option border-[#135D66]/40'
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>الأجزاء ({toArabicDigits(30)})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('ahzab')}
+          className={`px-3 py-3 min-h-12 justify-center rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
+            tab === 'ahzab'
+              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
+              : 'qk-index-option border-[#135D66]/40'
+          }`}
+        >
+          <Bookmark className="w-4 h-4" />
+          <span>الأحزاب ({toArabicDigits(60)})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('marks')}
+          className={`px-3 py-3 min-h-12 justify-center rounded-xl text-sm font-medium border transition-colors cursor-pointer flex items-center gap-1.5 ${
+            tab === 'marks'
+              ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA] border-[#4AA1AC]'
+              : 'qk-index-option border-[#135D66]/40'
+          }`}
+        >
+          <Star className="w-4 h-4" />
+          <span>العلامات</span>
+        </button>
+      </div>
+
     </div>
   );
   return modal?<div className="fixed inset-0 z-[51] bg-black/45 flex items-center justify-center p-3 sm:p-5" onClick={onClose}>{content}</div>:content;

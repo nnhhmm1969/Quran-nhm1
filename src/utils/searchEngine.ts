@@ -59,7 +59,7 @@ export function searchQuranExact(
 
   // 2. Literal match across all surahs using the separate un-diacritized search index
   const normalizedQuery = stripDiacriticsForSearch(trimmed);
-  if (normalizedQuery.length >= 2) {
+  if (normalizedQuery.length >= 1) {
     for (const v of verses) {
       if (seen.has(v.id)) continue;
       if (v.searchText.includes(normalizedQuery)) {
@@ -118,9 +118,10 @@ export function searchQuranMode(verses:QuranVerse[],query:string,surahs:SurahMet
  if(mode==='exact')return direct.filter(r=>(' '+stripDiacriticsForSearch(r.text)+' ').includes(' '+needle+' '));
  const stop=new Set(['ما','من','في','عن','على','كيف','آيات','ايات','التي','موضوع']);
  const terms=[...new Set(needle.split(/\s+/).filter(t=>t.length>1&&!stop.has(t)))];
+ const stems=terms.map(t=>t.length>=5?t.replace(/^(?:وال|بال|فال|كال|لل|ال)/,'').replace(/(?:ات|ون|ين|هما|هم|ها)$/,''):t);
  const names=new Map(surahs.map(s=>[s.number,s.name]));
  if(!terms.length)return direct;
- return verses.map(v=>({v,score:(v.searchText.includes(needle)?100:0)+terms.filter(t=>v.searchText.includes(t)).length*10}))
+ return verses.map(v=>({v,score:(v.searchText.includes(needle)?100:0)+terms.filter((t,i)=>v.searchText.includes(t)||(stems[i].length>=3&&v.searchText.includes(stems[i]))).length*10}))
  .filter(x=>x.score>=Math.max(10,Math.ceil(terms.length*.6)*10)).sort((a,b)=>b.score-a.score)
  .map(({v,score})=>({id:v.id,surah:v.surah,ayah:v.ayah,surahName:names.get(v.surah)??String(v.surah),text:v.text,kind:score>=100?'exact':'related',reason:score<100?'صلة الكلمات محلياً':undefined}));
 }

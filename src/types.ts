@@ -31,6 +31,8 @@ export interface NoteItem {
   id: string;
   kind: 'note' | 'recording' | 'reminder';
   title?: string;
+  topics?: string[];
+  linkedVerses?: string[];
   text: string;
   audioDataUrl?: string;
   audioDurationSec?: number;
@@ -58,7 +60,7 @@ export interface ReciterConfig {
   surahAudioUrlTemplate?: string;
 }
 
-export type ThemeColors = { text?:string; background?:string; surface?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string; paper?:string; ornament?:string; ornamentDetail?:string; surahPanel?:string; verseMarker?:string; selectionHandle?:string; selectionHighlight?:string };
+export type ThemeColors = { text?:string; background?:string; surface?:string; options?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string; paper?:string; ornament?:string; ornamentDetail?:string; surahPanel?:string; verseMarker?:string; selectionHandle?:string; selectionHighlight?:string };
 export interface AppSettings {
   hifzDailyVerses: number;
   hifzDailyMinutes: number;
@@ -82,6 +84,9 @@ export interface AppSettings {
   searchSemantic: boolean;
   aiShowSuggestions: boolean;
   aiUseConnected?: boolean;
+  autoFit?: boolean;
+  pageTurnAnimation?: boolean;
+  quranWeight?: number;
   fontSize: number;
   mushafFontSize: number;
   paperStyle: string;
