@@ -18,22 +18,40 @@ function ActionGrid({ actions }: { actions: Action[] }) {
 interface HomeViewProps {
   onNavigate: (section: SectionId) => void;
   onSettings: () => void;
-  onAudio?:()=>void;
 }
-export function HomeView({ onNavigate, onSettings,onAudio }: HomeViewProps) {
+export function HomeView({ onNavigate, onSettings }: HomeViewProps) {
   return <section aria-label="الصفحة الرئيسية" className="space-y-4">
     <button type="button" onClick={() => onNavigate('quranHome')} className="w-full overflow-hidden rounded-2xl border-2 border-[#C8A24E]/80 bg-[#135D66] text-white text-right shadow-md cursor-pointer">
-      <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="مصحف مفتوح على رحل" className="w-full h-40 sm:h-56 object-cover" />
-      <div className="flex items-center justify-between p-4"><span className="font-display-ar text-xl font-bold">القرآن العظيم</span><ArrowLeft size={20}/></div>
+      <div className="relative">
+        <img src="/src/assets/images/home_mushaf_mosque_1796735016064.jpg" alt="مصحف مفتوح على رحل" className="w-full h-40 sm:h-56 object-cover" />
+        <div className="absolute top-2 left-2 flex max-w-[46%] flex-col items-center gap-1.5">
+          <div className="rounded-full p-[3px] bg-[#C8A24E] shadow-lg w-[68px] h-[68px] sm:w-20 sm:h-20">
+            <img src="/assets/aistudio/Screenshot_________________Gallery_0812a60d.jpg" alt="صورة الإمام" className="w-full h-full rounded-full object-cover" />
+          </div>
+          <span className="max-w-full rounded-lg border border-[#C8A24E]/80 bg-[#FBF6E8]/95 dark:bg-[#142B2E]/95 px-2 py-1 text-center font-display-ar font-bold text-[12px] sm:text-sm leading-snug text-[#675425] dark:text-[#E8D39B]">
+            <span className="block">الإمام المهدي المنتظر</span>
+            <span className="block">ناصر محمد اليماني</span>
+          </span>
+        </div>
+        <div className="absolute top-2 right-2 flex max-w-[46%] flex-col items-center gap-1.5">
+          <div className="rounded-full p-[3px] bg-[#C8A24E] shadow-lg w-[68px] h-[68px] sm:w-20 sm:h-20">
+            <img src="/assets/caliph-portrait.webp" alt="الصورة المرفقة" className="w-full h-full rounded-full object-cover" />
+          </div>
+          <span className="max-w-full rounded-lg border border-[#C8A24E]/80 bg-[#FBF6E8]/95 dark:bg-[#142B2E]/95 px-2 py-1 text-center font-quran font-bold text-[14px] sm:text-base leading-snug text-[#675425] dark:text-[#E8D39B]">
+            <span className="block">خليفة الله الناصر</span>
+            <span className="block">لمحمد رسول الله</span>
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center justify-between p-4"><span><span className="block font-display-ar text-xl font-bold">القرآن العظيم</span><span className="block text-sm opacity-90">القراءة والمصحف والتلاوات والحفظ</span></span><ArrowLeft size={20}/></div>
     </button>
     <ActionGrid actions={[
-      {label:'القرآن بالصوت', icon:Headphones, onClick:()=>onAudio?.()},
-      {label:'البيان الحق للقرآن', icon:BookMarked, onClick:()=>onNavigate('bayan')},
-      {label:'المنتدى', icon:MessagesSquare, onClick:()=>onNavigate('forum')},
-      {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
-      {label:'الملاحظات', icon:NotebookPen, onClick:()=>onNavigate('notes')},
-      {label:'الذكاء الاصطناعي', icon:Sparkles, onClick:()=>onNavigate('ai')},
-      {label:'الإعدادات', icon:Settings, onClick:onSettings},
+      {label:'البيان الحق للقرآن', icon:BookMarked, detail:'قراءة البيانات والبحث فيها', onClick:()=>onNavigate('bayan')},
+      {label:'المنتدى', icon:MessagesSquare, detail:'أقسام المنتدى والمشاركات', onClick:()=>onNavigate('forum')},
+      {label:'البحث', icon:Search, detail:'البحث في القرآن والبيان', onClick:()=>onNavigate('search')},
+      {label:'الملاحظات', icon:NotebookPen, detail:'الملاحظات والتسجيلات والتذكيرات', onClick:()=>onNavigate('notes')},
+      {label:'الذكاء الاصطناعي', icon:Sparkles, detail:'مساعد البحث في القرآن والبيان', onClick:()=>onNavigate('ai')},
+      {label:'الإعدادات', icon:Settings, detail:'ضبط التطبيق وأقسامه', onClick:onSettings},
     ]}/>
   </section>;
 }
@@ -63,17 +81,17 @@ export function QuranHomeView({ onNavigate, onSettings, onResume, onAudio, curre
     <ActionGrid actions={[
       {label:'القرآن الرقمي', icon:BookOpen, detail:'نص إلكتروني · صفحة أو صفحتان', onClick:()=>onNavigate('quran')},
       {label:'المصحف الكريم', icon:BookMarked, detail:'كتاب مفتوح · صفحة أو صفحتان', onClick:()=>onNavigate('mushaf')},
-      {label:'متابعة القراءة', icon:BookMarked, onClick:onResume},
-      {label:'البحث', icon:Search, onClick:()=>onNavigate('search')},
-      {label:'القرآن بالصوت', icon:Headphones, onClick:onAudio},
-      {label:'فهرس السور', icon:List, onClick:()=>setIndexTab('surahs')},
-      {label:'الأجزاء', icon:Layers, onClick:()=>setIndexTab('ajza')},
-      {label:'الأحزاب', icon:Bookmark, onClick:()=>setIndexTab('ahzab')},
-      {label:'الحفظ والمراجعة والمفضلة', icon:Star, onClick:()=>setIndexTab('marks')},
-      {label:'الملاحظات والتسجيلات', icon:NotebookPen, onClick:()=>onNavigate('notes')},
-      {label:'البيان الحق للقرآن', icon:BookMarked, onClick:()=>onNavigate('bayan')},
-      {label:'الإعدادات', icon:Settings, onClick:onSettings},
+      {label:'متابعة القراءة', icon:BookMarked, detail:'العودة إلى آخر موضع قراءة', onClick:onResume},
+      {label:'البحث', icon:Search, detail:'البحث في القرآن والبيان', onClick:()=>onNavigate('search')},
+      {label:'القرآن بالصوت', icon:Headphones, detail:'التلاوات والقراء والتنزيلات', onClick:onAudio},
+      {label:'فهرس السور', icon:List, detail:'السور الـ١١٤ والانتقال إليها', onClick:()=>setIndexTab('surahs')},
+      {label:'الأجزاء', icon:Layers, detail:'التنقل بين الأجزاء الثلاثين', onClick:()=>setIndexTab('ajza')},
+      {label:'الأحزاب', icon:Bookmark, detail:'التنقل بين الأحزاب الستين', onClick:()=>setIndexTab('ahzab')},
+      {label:'الحفظ والمراجعة والمفضلة', icon:Star, detail:'استعراض مواضع العلامات المحفوظة', onClick:()=>setIndexTab('marks')},
+      {label:'الملاحظات والتسجيلات', icon:NotebookPen, detail:'الملاحظات والتسجيلات المرتبطة بالآيات', onClick:()=>onNavigate('notes')},
+      {label:'الإعدادات', icon:Settings, detail:'ضبط إعدادات القرآن والمصحف والصوت', onClick:onSettings},
+      {label:'مركز الحفظ والتسميع', icon:BookMarked, detail:'التدريب والحفظ ومراجعة الآيات', onClick:()=>onNavigate('hifz')},
     ]}/>
-    {indexTab && <QuranIndexDrawer key={indexTab} initialTab={indexTab} open onClose={()=>setIndexTab(null)} currentSurah={currentSurah} markers={markers} onNavigate={onVerse}/>}
+    {indexTab && <QuranIndexDrawer key={indexTab} initialTab={indexTab} modal open onClose={()=>setIndexTab(null)} currentSurah={currentSurah} markers={markers} onNavigate={onVerse}/>}
   </section>;
 }

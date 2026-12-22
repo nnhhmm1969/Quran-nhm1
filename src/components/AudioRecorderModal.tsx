@@ -171,12 +171,12 @@ export function AudioRecorderModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      className="qk-dialog-overlay fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
       aria-label="تسجيل صوتي"
     >
-      <div className="w-full max-w-md rounded-2xl bg-[#F7F1E2] dark:bg-[#132427] border-2 border-[#C8A24E] shadow-2xl p-5 text-[#1A292B] dark:text-[#F1EAE0]">
+      <div className="qk-dialog-card w-full max-w-md rounded-2xl bg-[#F7F1E2] dark:bg-[#132427] border-2 border-[#C8A24E] shadow-2xl p-5 text-[#1A292B] dark:text-[#F1EAE0]">
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#C8A24E]/40">
           <div className="flex items-center gap-2">
             <Mic className="w-5 h-5 text-[#135D66] dark:text-[#57B8C4]" />

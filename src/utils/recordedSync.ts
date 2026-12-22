@@ -67,9 +67,54 @@ export function recordedSeek(timeline:{words:WordTimingEntry[];ayahs:WordTimingE
  const w=wordIndex!==undefined?timeline.words.find(t=>t.ayah===ayah&&t.wordIndex===wordIndex):undefined;
  return w?.startSec??timeline.ayahs.find(t=>t.ayah===ayah)?.startSec??timeline.words.find(t=>t.ayah===ayah)?.startSec??null;
 }
-export async function downloadSyncedAudio(surah:number){
- const m=await getRecording(surah);
- const r=await fetch(m.url);if(!r.ok)throw Error('تعذّر تنزيل التسجيل');
- const b=await r.blob();await saveLocalAudio(SYNCED_AUDIO_ID,surah,b);
+/** Exact clip boundaries only: no fallback from a selected word to its entire verse.
+ * If ayah timing is missing, all spoken word indices must be covered. */
+export function recordedSelectionBounds(timeline:{words:WordTimingEntry[];ayahs:WordTimingEntry[]},verses:QuranVerse[],start:{ayah:number;wordIndex?:number},end:{ayah:number;wordIndex?:number}){
+ const entries=(point:{ayah:number;wordIndex?:number},edge:"start"|"end")=>{
+  if(point.wordIndex!==undefined)return timeline.words.filter(t=>t.ayah===point.ayah&&t.wordIndex===point.wordIndex);
+  const explicit=timeline.ayahs.filter(t=>t.ayah===point.ayah);if(explicit.length)return explicit;
+  const v=verses.find(x=>x.ayah===point.ayah);if(!v)return [];
+  const expected=tokenizeAyahWords(v.text).filter(t=>!t.isStandaloneWaqf).map(t=>t.wordIndex);
+  const words=timeline.words.filter(t=>t.ayah===point.ayah);
+  return expected.length&&expected.every(i=>words.some(w=>w.wordIndex===i))?words.filter(w=>w.wordIndex===(edge==="start"?expected[0]:expected[expected.length-1])):[];
+ };
+ const first=entries(start,"start"),last=entries(end,"end");if(!first.length||!last.length)return null;
+ const from=Math.min(...first.map(t=>t.startSec));
+ // Select the first completed occurrence, not a later repeated word that
+ // would make the clip include unrelated words between the repetitions.
+ const ends=last.filter(t=>t.endSec>from).map(t=>t.endSec);
+ const to=ends.length?Math.min(...ends):NaN;
+ return Number.isFinite(to)&&to>from?{start:from,end:to}:null;
 }
+export function officialSyncedUrl(surah:number){
+ if(!Number.isInteger(surah)||surah<1||surah>114)throw Error('رقم السورة غير صالح');
+ return 'https://cdn.mp3quran.net/audio/islam-sobhi/r1/'+String(surah).padStart(3,'0')+'.mp3';
+}
+export type AudioDownloadProgress={received:number;total:number|null};
+export async function fetchAudioBlob(url:string,onProgress?:(p:AudioDownloadProgress)=>void,signal?:AbortSignal){
+ const res=await fetch(url,{signal});if(!res.ok)throw Error('تعذّر تنزيل التسجيل: '+res.status);
+ const mime=res.headers.get('content-type')||'';
+ if(mime.includes('text/')||mime.includes('json'))throw Error('المصدر لم يرسل ملفاً صوتياً');
+ const declared=Number(res.headers.get('content-length'));const total=declared>0?declared:null;
+ let received=0;const chunks:Uint8Array[]=[];
+ if(res.body){const reader=res.body.getReader();try{while(true){const x=await reader.read();if(x.done)break;received+=x.value.length;chunks.push(x.value);onProgress?.({received,total});}}finally{reader.releaseLock();}}
+ else{const b=await res.arrayBuffer();received=b.byteLength;chunks.push(new Uint8Array(b));onProgress?.({received,total});}
+ if(received<1024)throw Error('ملف الصوت ناقص أو غير صالح');
+ const b=new Blob(chunks.map(c=>c.slice().buffer as ArrayBuffer),{type:mime.startsWith('audio/')?mime:'audio/mpeg'});
+ const h=new Uint8Array(await b.slice(0,16).arrayBuffer());
+ const mp3=(h[0]===73&&h[1]===68&&h[2]===51)||(h[0]===255&&(h[1]&224)===224);
+ const other=(h[0]===79&&h[1]===103&&h[2]===103)||(h[0]===82&&h[1]===73&&h[2]===70&&h[3]===70)||(h[4]===102&&h[5]===116&&h[6]===121&&h[7]===112);
+ if(!mp3&&!other)throw Error('تعذّر التحقق من صيغة الملف الصوتي');
+ return b;
+}
+export async function downloadSyncedAudio(surah:number,onProgress?:(p:AudioDownloadProgress)=>void,signal?:AbortSignal){
+ // Audio comes from the same published recording series even when its timing endpoint is temporarily unavailable.
+ const timing=getRecording(surah).catch(()=>null);
+ const b=await fetchAudioBlob(officialSyncedUrl(surah),onProgress,signal);
+ if(signal?.aborted)throw new DOMException('أُلغي التنزيل','AbortError');
+ await saveLocalAudio(SYNCED_AUDIO_ID,surah,b);
+ const saved=await localSyncedAudio(surah);if(!saved||saved.size!==b.size)throw Error('تعذر التحقق من حفظ الملف على الجهاز');
+ void timing;
+}
+
 export async function localSyncedAudio(surah:number){return loadLocalAudio(SYNCED_AUDIO_ID,surah);}

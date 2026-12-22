@@ -1,6 +1,11 @@
+import {loadHifz,HIFZ_KEY} from './utils/hifz';
+import {mergePersonalBackup,type PersonalBackup} from './utils/personalBackup';
+import {closeBackLayer,requestAppBack} from './utils/backNavigation';
+import { FORUM_THEME } from './data/forumTheme';
 import { AudioLibrary } from './components/AudioLibrary';
+import { DelegationSignature } from './components/DelegationSignature';
 import { getCorpusManifest, isCorpusPdf, BAYAN_FORUM_URL } from './utils/bayanCorpus';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, Settings, Bell, X, BookOpen, Search, NotebookPen, BookMarked, Volume2 } from 'lucide-react';
 import type {
   AppSettings,
@@ -10,6 +15,7 @@ import type {
   NoteItem,
   ReciterConfig,
   SectionId,
+  SettingsScope,
   TextLocationRef,
   VerseMarkers,
 } from './types';
@@ -39,6 +45,7 @@ import {
 import { getSurahMeta } from './data/mushafMetadata';
 import { toArabicDigits } from './utils/arabicText';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
+const HifzView=lazy(()=>import('./components/HifzView').then(m=>({default:m.HifzView})));
 import { HomeView, QuranHomeView } from './components/HomeView';
 import { QuranView } from './components/QuranView';
 import { BayanView } from './components/BayanView';
@@ -58,15 +65,33 @@ function bayanAdminFetch(url:string,init:RequestInit){
  return fetch(url,{...init,headers});
 }
 export default function App() {
-  const [activeSection, setActiveSection] = useState<SectionId>('home');
+  const [activeSection,setSection]=useState<SectionId>('home');
+  const [sectionTrail,setSectionTrail]=useState<SectionId[]>([]);
+  const activeRef=useRef<SectionId>('home'),trailRef=useRef<SectionId[]>([]);
+  const setActiveSection=useCallback((section:SectionId)=>{
+    if(activeRef.current===section)return;
+    trailRef.current=[...trailRef.current,activeRef.current];
+    setSectionTrail(trailRef.current);activeRef.current=section;setSection(section);
+    window.scrollTo({top:0});
+  },[]);
+  const goBackSection=useCallback(()=>{
+    const previous=trailRef.current.at(-1)??(['quran','mushaf','hifz'].includes(activeRef.current)?'quranHome':'home');
+    if(previous===activeRef.current)return false;
+    trailRef.current=trailRef.current.slice(0,-1);setSectionTrail(trailRef.current);
+    activeRef.current=previous;setSection(previous);window.scrollTo({top:0});return true;
+  },[]);
+
+  const [hifzInitial,setHifzInitial]=useState<string|undefined>();
   const [bayanAdmin,setBayanAdmin]=useState(false);
-  const [returnSection,setReturnSection]=useState<SectionId|null>(null);
+  const returnSection=sectionTrail.at(-1)??null;
   useEffect(()=>{if(activeSection!=='bayan')setBayanAdmin(false);},[activeSection]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsScope,setSettingsScope]=useState<SectionId>('home');
-  const openSettings=(scope:SectionId)=>{setSettingsScope(scope);setSettingsOpen(true);};
+  const [settingsScope,setSettingsScope]=useState<SettingsScope>('home');
+  const settingsTrail=useRef<SettingsScope[]>([]);
+  const openSettings=(scope:SettingsScope)=>{settingsTrail.current=[];setSettingsScope(scope);setSettingsOpen(true);};
+  const changeSettingsScope=(scope:SettingsScope)=>{if(scope!==settingsScope){settingsTrail.current.push(settingsScope);setSettingsScope(scope);}};
   const [audioOnOpen, setAudioOnOpen] = useState(false);
   const [audioLibraryOpen,setAudioLibraryOpen]=useState(false);
 
@@ -120,6 +145,39 @@ export default function App() {
   });
 
   const [activeReminderBanner, setActiveReminderBanner] = useState<NoteItem | null>(null);
+  useEffect(()=>{
+    const back=(e:Event)=>{
+      if(closeBackLayer(100)){}
+      else if(noteModalState.open){setNoteModalState(v=>({...v,open:false}));}
+      else if(recordingModalState.open){setRecordingModalState(v=>({...v,open:false}));}
+      else if(settingsOpen){const prev=settingsTrail.current.pop();if(prev)setSettingsScope(prev);else setSettingsOpen(false);}
+      else if(audioLibraryOpen){setAudioLibraryOpen(false);}
+      else if(mobileMenuOpen){setMobileMenuOpen(false);}
+      else if(closeBackLayer()){}
+      else if(activeSection==='quranHome'&&!window.dispatchEvent(new Event('qk-index-back',{cancelable:true}))){}
+      else {
+        if(!goBackSection())return;
+        if(activeSection==='bayan')setFocusedPdfTarget(null);
+      }
+      e.preventDefault();
+    };
+    window.addEventListener('qk-native-back',back);
+    return()=>window.removeEventListener('qk-native-back',back);
+  },[activeSection,settingsOpen,noteModalState.open,recordingModalState.open,audioLibraryOpen,mobileMenuOpen,goBackSection]);
+  // Android/browser Back is routed through the same visible-layer handler as
+  // the in-app arrow. Keep one guard entry, not one entry per render.
+  useEffect(()=>{
+    const arm=()=>{if(history.state?.qkBackGuard!==true)history.pushState({...history.state,qkBackGuard:true},'',location.href);};
+    const onPop=()=>{if(history.state?.qkBackGuard===true)return;if(requestAppBack())arm();};
+    const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented&&requestAppBack())e.preventDefault();};
+    // Arm after a real gesture; Chromium can skip entries inserted before
+    // user activation. Keep one guard entry for all current UI layers.
+    window.addEventListener('popstate',onPop);window.addEventListener('keydown',onKey);
+    document.addEventListener('click',arm,{capture:true,passive:true});
+    return()=>{window.removeEventListener('popstate',onPop);window.removeEventListener('keydown',onKey);document.removeEventListener('click',arm,true);};
+  },[]);
+
+
 
   useEffect(() => { saveLocalJson("qk_position_v1", {surah: currentSurah, ayah: focusedAyah ?? 1}); }, [currentSurah, focusedAyah]);
 
@@ -232,6 +290,24 @@ export default function App() {
     checkReminders();
     return () => window.clearInterval(id);
   }, [notes]);
+
+  const getPersonalBackup=():PersonalBackup=>({version:1,notes,markers,hifz:loadHifz()});
+  const restorePersonalBackup=async(data:PersonalBackup)=>{
+    const merged=mergePersonalBackup(getPersonalBackup(),data);
+    // Fail before writing if device storage cannot accept the new progress.
+    const progress=JSON.stringify(merged.hifz),mark=JSON.stringify(merged.markers);
+    const oldProgress=localStorage.getItem(HIFZ_KEY),oldMarkers=localStorage.getItem('qk_markers_v1');
+    try{
+      localStorage.setItem(HIFZ_KEY,progress);localStorage.setItem('qk_markers_v1',mark);
+      await savePrivateNotes(merged.notes);
+    }catch(e){
+      if(oldProgress===null)localStorage.removeItem(HIFZ_KEY);else localStorage.setItem(HIFZ_KEY,oldProgress);
+      if(oldMarkers===null)localStorage.removeItem('qk_markers_v1');else localStorage.setItem('qk_markers_v1',oldMarkers);
+      throw e;
+    }
+    setNotes(merged.notes);saveLocalNotes(merged.notes);setMarkers(merged.markers);
+    window.dispatchEvent(new Event('qk-personal-backup-restored'));
+  };
 
   const handleUpdateSettings = (patch: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -409,14 +485,14 @@ export default function App() {
   };
 
   const openPdfPageInBayan = (pdfId: string, pageNumber: number) => {
-    if(activeSection!=='bayan')setReturnSection(activeSection);
+
     setFocusedPdfTarget({ pdfId, pageNumber });
     setBayanFocusLocation(null);
     setActiveSection('bayan');
   };
 
   const navigateToMushaf = (surah: number, ayah?: number | null) => {
-    if(activeSection==='search'||activeSection==='bayan'||activeSection==='ai')setReturnSection(activeSection);
+
     setCurrentSurah(surah);
     setFocusedAyah(ayah ?? 1);
     setActiveSection('quran');
@@ -426,15 +502,16 @@ export default function App() {
   useEffect(()=>{
     const target=new URLSearchParams(window.location.search).get('delegation');
     if(target==='verse'){setCurrentSurah(13);setFocusedAyah(28);setActiveSection('quran');}
-    if(target){const url=new URL(window.location.href);url.searchParams.delete('delegation');window.history.replaceState(null,'',url);}
+    if(target){const url=new URL(window.location.href);url.searchParams.delete('delegation');window.history.replaceState(window.history.state,'',url);}
   },[]);
   const activeNavTitle =
-    activeSection === 'quran' ? 'القرآن الرقمي' : activeSection === 'mushaf' ? 'المصحف الكريم' : NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
+    activeSection === 'hifz' ? 'مركز الحفظ والتسميع' : activeSection === 'quran' ? 'القرآن الرقمي' : activeSection === 'mushaf' ? 'المصحف الكريم' : NAV_ITEMS.find((n) => n.id === activeSection)?.label ?? 'القرآن الكريم';
 
-  const colors={...settings.themeColors,...(['quran','mushaf'].includes(activeSection)?settings.sectionColors?.quranHome:{}),...(activeSection==='home'?{}:settings.sectionColors?.[activeSection])};
-  const palette={'--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{})} as React.CSSProperties;
+  const colorScope:SettingsScope=audioLibraryOpen?'audio':activeSection;
+  const colors={...(colorScope==='forum'?FORUM_THEME:{}),...settings.themeColors,...(['quran','mushaf','hifz','audio'].includes(colorScope)?settings.sectionColors?.quranHome:{}),...(colorScope==='home'?{}:settings.sectionColors?.[colorScope])};
+  const palette={'--qk-handle-size':Math.max(14,Math.min(30,settings.selectionHandleSize??20))+'px','--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{}),...(colors.paper?{'--qk-paper':colors.paper}:{}),...(colors.ornament?{'--qk-ornament':colors.ornament}:{}),...(colors.ornamentDetail?{'--qk-ornament-detail':colors.ornamentDetail}:{}),...(colors.surahPanel?{'--qk-surah-panel':colors.surahPanel}:{}),...(colors.verseMarker?{'--qk-verse-marker':colors.verseMarker}:{}),...(colors.selectionHandle?{'--qk-selection-handle':colors.selectionHandle}:{}),...(colors.selectionHighlight?{'--qk-selection-highlight':colors.selectionHighlight}:{})} as React.CSSProperties;
   return (
-    <div style={palette} className={'qk-app min-h-screen flex transition-colors '+(colors.text?'qk-custom-text ':'')+(colors.surface?'qk-custom-surface ':'')+(colors.accent?'qk-custom-accent ':'')+(colors.border?'qk-custom-border ':'')}>
+    <div style={palette} className={'qk-app min-h-screen flex transition-colors '+(colorScope==='forum'?'qk-forum-section ':'')+(colors.text?'qk-custom-text ':'')+(colors.surface?'qk-custom-surface ':'')+(colors.accent?'qk-custom-accent ':'')+(colors.border?'qk-custom-border ':'')}>
       {/* Right-Side Sidebar (RTL) */}
       <Sidebar
         activeSection={activeSection}
@@ -449,7 +526,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="qk-main-shell flex-1 flex flex-col min-w-0">
         {/* Top Bar with Mobile Menu Button & Settings Gear OUTSIDE Sidebar */}
         {activeSection!=='quran'&&activeSection!=='mushaf'&&<header className="sticky top-0 z-30 h-16 px-4 sm:px-6 bg-[#FBF6E8]/90 dark:bg-[#102124]/90 backdrop-blur-md border-b border-[#C8A24E]/55 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -476,7 +553,7 @@ export default function App() {
             <Settings className="w-5 h-5" />
           </button>
         </header>}
-        {activeSection!=='quran'&&activeSection!=='mushaf'&&<div className="text-center text-xs px-2 py-1 bg-[#135D66]/10">Quran-nhm1 — الإصدار 1.0 · خدمات الخادم والذكاء عبر الإنترنت غير مفعّلة</div>}
+        {activeSection!=='quran'&&activeSection!=='mushaf'&&<div className="text-center text-xs px-2 py-1 bg-[#135D66]/10">Quran-nhm1 — نسخة التطوير الخاصة · خدمات الخادم والذكاء عبر الإنترنت غير مفعّلة</div>}
 
         {/* Due Reminder Alert Banner */}
         {activeReminderBanner && (
@@ -518,13 +595,13 @@ export default function App() {
         )}
 
         {/* Active View */}
-        <main className={"flex-1 max-w-6xl w-full mx-auto pb-28 "+(activeSection==="mushaf"||activeSection==="quran"?"px-1.5 py-1 sm:px-3":"p-3 sm:p-6 lg:p-8")}>
+        <main className={"flex-1 max-w-6xl w-full mx-auto pb-28 "+(activeSection==="forum"?"forum-main":activeSection==="mushaf"||activeSection==="quran"?"px-1.5 py-1 sm:px-3":"p-3 sm:p-6 lg:p-8")}>
           {activeSection === 'home' && (
-            <HomeView onNavigate={setActiveSection} onSettings={() => openSettings('home')} onAudio={()=>setAudioLibraryOpen(true)} />
+            <HomeView onNavigate={setActiveSection} onSettings={() => openSettings('home')} />
           )}
           {activeSection === 'quranHome' && (
             <QuranHomeView
-              onNavigate={setActiveSection}
+              onNavigate={sec=>{if(sec==='hifz'){setHifzInitial(undefined);}setActiveSection(sec);}}
               onResume={resumeReading}
               onAudio={()=>setAudioLibraryOpen(true)}
               onSettings={() => openSettings('quranHome')}
@@ -534,11 +611,17 @@ export default function App() {
             />
           )}
 
+          {activeSection==='hifz'&&<Suspense fallback={<p>جارٍ فتح مركز الحفظ…</p>}><HifzView verses={verses} settings={settings} reciters={reciters} initial={hifzInitial}
+            onExit={()=>{requestAppBack();}}
+            onSettings={()=>openSettings('hifz')}
+            onRead={v=>{setHifzInitial(v.id);setCurrentSurah(v.surah);setFocusedAyah(v.ayah);setActiveSection('quran');}}
+            onRecord={v=>setRecordingModalState({open:true,location:{scope:'ayah',surah:v.surah,ayah:v.ayah}})}
+          /></Suspense>}
           {(activeSection === 'quran' || activeSection === 'mushaf') && (
             <QuranView
               pageMode={activeSection === "mushaf"}
               notes={notes}
-              onExit={()=>{setActiveSection(returnSection??'quranHome');setReturnSection(null);}}
+              onExit={()=>{goBackSection();}}
               onEditNote={note=>setNoteModalState({open:true,editingNote:note,location:note.location})}
               audioOnOpen={audioOnOpen}
               onAudioOpened={() => setAudioOnOpen(false)}
@@ -578,11 +661,12 @@ export default function App() {
               }
               onOpenPdfPage={openPdfPageInBayan}
               onGoToBayanSection={() => setActiveSection('bayan')}
+              onGoToHifz={v=>{setHifzInitial(v.id);setActiveSection('hifz');}}
             />
           )}
 
           {activeSection === 'bayan' && (
-            <>{returnSection&&<button className='noon-action mb-3' onClick={()=>{setActiveSection(returnSection);setReturnSection(null);setFocusedPdfTarget(null);}}>رجوع إلى الصفحة السابقة</button>}<BayanView
+            <>{returnSection&&<button className='noon-action mb-3' onClick={()=>{requestAppBack();}}>رجوع إلى الصفحة السابقة</button>}<BayanView
               readingFontSize={settings.bayanFontSize}
               adminMode={bayanAdmin}
               onExitAdmin={()=>setBayanAdmin(false)}
@@ -641,6 +725,7 @@ export default function App() {
           {activeSection === 'ai' && (
             <AiAssistantView
               showSuggestions={settings.aiShowSuggestions}
+              connectedEnabled={!!settings.aiUseConnected}
               quranLoaded={quranStatus === 'valid'}
               fixedPdfCount={allBayanPdfs.filter((p) => p.isFixedBase).length}
               addedPdfCount={allBayanPdfs.filter((p) => !p.isFixedBase).length}
@@ -660,6 +745,7 @@ export default function App() {
               onGoToVerse={(s, a) => navigateToMushaf(s, a)}
             />
           )}
+          {activeSection !== 'quran' && activeSection !== 'mushaf' && <DelegationSignature />}
         </main>
       </div>
 
@@ -667,14 +753,16 @@ export default function App() {
         {([{label:"القرآن العظيم",icon:BookOpen,section:"quranHome"},{label:"متابعة القراءة",icon:BookMarked,section:"resume"},{label:"البحث",icon:Search,section:"search"},{label:"الملاحظات",icon:NotebookPen,section:"notes"},{label:"الإعدادات",icon:Settings,section:"settings"}] as const).map(({label,icon:Icon,section})=><button key={section} aria-current={(section===activeSection||section==="quranHome"&&(activeSection==="quran"||activeSection==="mushaf"))?"page":undefined} onClick={()=>section==="settings"?openSettings("home"):section==="resume"?resumeReading():setActiveSection(section)}><Icon size={20}/><span>{label}</span></button>)}
       </nav>
 
-      <AudioLibrary open={audioLibraryOpen} onClose={()=>setAudioLibraryOpen(false)} reciters={reciters} reciterId={settings.selectedReciterId} onReciter={selectedReciterId=>handleUpdateSettings({selectedReciterId})} onSettings={()=>{setAudioLibraryOpen(false);openSettings("quranHome");}}/>
+      <AudioLibrary open={audioLibraryOpen} onOpen={()=>setAudioLibraryOpen(true)} onRead={(surah)=>{setCurrentSurah(surah);setFocusedAyah(1);setActiveSection("quran");}} onClose={()=>setAudioLibraryOpen(false)} reciters={reciters} reciterId={settings.selectedReciterId} onReciter={selectedReciterId=>handleUpdateSettings({selectedReciterId})} onSettings={()=>{openSettings("audio");}}/>
       <DelegationWelcome settings={settings} onUpdate={handleUpdateSettings} section={activeSection} blocked={settingsOpen||noteModalState.open||recordingModalState.open} onVerse={()=>navigateToMushaf(13,28)}/>
       {/* Global Settings Modal */}
       <SettingsModal
         open={settingsOpen}
         scope={settingsScope}
+        getPersonalBackup={getPersonalBackup}
+        onRestorePersonalBackup={restorePersonalBackup}
         onManageBayan={()=>{setBayanAdmin(true);setActiveSection("bayan");setSettingsOpen(false);}}
-        onScope={setSettingsScope}
+        onScope={changeSettingsScope}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onUpdateSettings={handleUpdateSettings}

@@ -1,3 +1,4 @@
+import {useBackLayer} from '../utils/backNavigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, FileText, ExternalLink, Search } from 'lucide-react';
@@ -17,7 +18,7 @@ function StatementReader({item,number,onBack}:{item:VerseStatement;number:number
  useEffect(()=>{scroller.current?.scrollTo({top:0});},[at]);
  const go=(i:number)=>setAt(Math.max(0,Math.min(orderedPages.length-1,i)));
  const firstMatch=orderedPages.findIndex(p=>item.pages.includes(p));
- return createPortal(<div dir="rtl" className="fixed inset-0 z-[100] bg-[#F6EFE0] dark:bg-[#0D1A1C] text-[#1A292B] dark:text-[#F1EAE0] flex flex-col" role="dialog" aria-modal="true" aria-label="قراءة البيان">
+ return createPortal(<div dir="rtl" className="qk-safe-fullscreen fixed inset-0 z-[100] bg-[#F6EFE0] dark:bg-[#0D1A1C] text-[#1A292B] dark:text-[#F1EAE0] flex flex-col" role="dialog" aria-modal="true" aria-label="قراءة البيان">
   <header className="shrink-0 flex items-center gap-3 px-3 py-3 bg-[#FBF6E8] dark:bg-[#132427] border-b border-[#C8A24E]/70">
    <button type="button" onClick={onBack} className="noon-action shrink-0 flex items-center gap-1"><ArrowRight size={19}/> رجوع</button>
    <div className="min-w-0"><p className="text-xs text-[#675425] dark:text-[#E8D39B]">البيان رقم {toArabicDigits(number)} · عام {toArabicDigits(item.year)}</p><h2 className="font-display-ar font-bold text-sm leading-relaxed truncate" title={item.title}>{item.title}</h2></div>
@@ -56,7 +57,7 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
  const [visited,setVisited]=useState<string[]>(readVisited);
  const [last,setLast]=useState<string|null>(null);
  const [reader,setReader]=useState<{item:VerseStatement;number:number}|null>(null);
- const historyToken=useRef<string|null>(null);
+ useBackLayer(!!reader,110,()=>setReader(null));
  useEffect(()=>{
   let cancelled=false;let worker:Worker|undefined;
   setReady(false);setError(false);setItems([]);setFilter('');setVisible(12);setProgress({done:0,total:22});setVisited(readVisited());setLast(null);
@@ -73,22 +74,13 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
   }else searchSelectionStatements(query,(done,total)=>{if(!cancelled)setProgress({done,total});}).then(finish).catch(fail);
   return()=>{cancelled=true;worker?.terminate();};
  },[queryKey]);
- // The in-app reader is an overlay, not a navigation to another section. The list and ayah remain mounted.
- useEffect(()=>{
-  const onPop=()=>{if(historyToken.current&&history.state?.qkBayanReader!==historyToken.current){historyToken.current=null;setReader(null)}};
-  const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'&&historyToken.current){if(history.state?.qkBayanReader===historyToken.current)history.back();else{historyToken.current=null;setReader(null)}}};
-  window.addEventListener('popstate',onPop);window.addEventListener('keydown',onKey);
-  return()=>{window.removeEventListener('popstate',onPop);window.removeEventListener('keydown',onKey)};
- },[]);
  function open(item:VerseStatement,number:number){
   const key=keyOf(item);
   setVisited(prev=>{const next=prev.includes(key)?prev:[...prev,key];saveLocalJson('qk_bayan_read_scope_'+scopeKey,next);return next});
   setLast(key);
-  const token='bayan-'+Date.now()+'-'+number;historyToken.current=token;
-  try{history.pushState({...history.state,qkBayanReader:token},'',location.href)}catch{}
   setReader({item,number});
  }
- function back(){if(historyToken.current&&history.state?.qkBayanReader===historyToken.current){history.back()}else{historyToken.current=null;setReader(null)}}
+ function back(){setReader(null);}
  const displayed=useMemo(()=>{
   const q=stripDiacriticsForSearch(filter);
   const entries=items.map((item,i)=>({item,number:i+1}));

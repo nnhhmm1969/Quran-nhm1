@@ -1,3 +1,4 @@
+import {useBackLayer} from '../utils/backNavigation';
 import { BayanLibrary } from './BayanLibrary';
 import { corpusPage, isCorpusPdf, corpusPdfUrl } from '../utils/bayanCorpus';
 import { BayanCorpusSearch } from './BayanCorpusSearch';
@@ -71,6 +72,7 @@ export function BayanView({
   // PDF Selection & Paginated Server Reader State
   const [readerOpen,setReaderOpen]=useState(!!focusedPdfTarget);
   const [searchOpen,setSearchOpen]=useState(false);
+  useBackLayer(readerOpen||searchOpen||adminMode,40,()=>{if(readerOpen)setReaderOpen(false);else if(searchOpen)setSearchOpen(false);else onExitAdmin();});
   const [selectedPdfId, setSelectedPdfId] = useState<string>('');
   const [currentPageNum, setCurrentPageNum] = useState<number>(1);
   const [pageJumpInput, setPageJumpInput] = useState<string>('1');

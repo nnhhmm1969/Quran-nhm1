@@ -81,6 +81,7 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  hifzDailyVerses:10, hifzDailyMinutes:15, hifzFontSize:23, hifzHideText:true, hifzRepeats:3,
   digitalTwoPages:false,
   mushafTwoPages:true,
   digitalSpreadSize:16,
@@ -97,6 +98,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   forumOldestFirst: false,
   searchSemantic: true,
   aiShowSuggestions: true,
+  aiUseConnected: false,
   fontSize: 16,
   mushafFontSize: 16,
   paperStyle: "classic",
@@ -105,6 +107,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   darkMode: false,
   offlineEnabled: false,
   highlightWaqf: true,
+  showTajweed: true,
+  selectionHandleSize: 20,
   selectedReciterId: 'islam_sobhi',
 };
 
@@ -189,4 +193,19 @@ export async function savePrivateNotes(notes:NoteItem[]):Promise<void>{
 }
 export async function loadPrivateNotes():Promise<NoteItem[]|null>{
  try{const db=await openDb();return await new Promise((resolve,reject)=>{const req=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).get("private-notes");req.onsuccess=()=>{db.close();resolve(Array.isArray(req.result)?req.result:null);};req.onerror=()=>{db.close();reject(req.error);};});}catch{return null;}
+}
+
+export async function listLocalAudioSurahs(reciterId:string):Promise<number[]>{
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readonly');const request=tx.objectStore(STORE_NAME).getAllKeys();request.onsuccess=()=>{db.close();const prefix='audio:'+reciterId+':';resolve(request.result.filter(k=>typeof k==='string'&&k.startsWith(prefix)).map(k=>Number(String(k).slice(prefix.length))).filter(n=>Number.isInteger(n)&&n>=1&&n<=114));};request.onerror=()=>{db.close();reject(request.error);};});
+}
+export async function deleteLocalAudio(reciterId:string,surah:number):Promise<void>{
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).delete('audio:'+reciterId+':'+surah);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
+}
+
+// Annotations are separate from the approved Quran dataset, never written to it.
+export async function loadTajweedAnnotations():Promise<import('./tajweedDisplay').TajweedDataset>{
+ try{const db=await openDb();return await new Promise((resolve,reject)=>{const req=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).get('tajweed-annotations-v1');req.onsuccess=()=>{db.close();resolve(req.result??{});};req.onerror=()=>{db.close();reject(req.error);};});}catch{return {};}
+}
+export async function saveTajweedAnnotations(data:import('./tajweedDisplay').TajweedDataset):Promise<void>{
+ const db=await openDb();return await new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).put(data,'tajweed-annotations-v1');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
 }

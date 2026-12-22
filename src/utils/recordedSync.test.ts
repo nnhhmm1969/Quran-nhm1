@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {makeRecordedTimeline,recordedAtTime,recordedSeek} from './recordedSync';
+import {makeRecordedTimeline,recordedAtTime,recordedSeek,recordedSelectionBounds} from './recordedSync';
 import type {QuranVerse} from './quranParser';
 const verses=[{id:'1:1',surah:1,ayah:1,text:'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',searchText:''},{id:'1:2',surah:1,ayah:2,text:'الحمد لله',searchText:''}] as QuranVerse[];
 test('recorded timestamps preserve repeat, long hold, introduction and pauses',()=>{
@@ -19,4 +19,13 @@ test('unmatched word division uses actual verse time without making up word posi
  assert.equal(timeline.words.length,0);assert.equal(recordedAtTime(timeline.ayahs,.3)?.ayah,1);
  assert.equal(recordedSeek(timeline,1,0),.1);
  assert.equal(recordedSeek(timeline,2),null);
+});
+
+test('selection stops at the exact ayah or first occurrence of a selected word',()=>{
+ const timeline=makeRecordedTimeline(verses,{words:{surah:1,words:[[1,1,100,200,1],[1,2,200,400,1],[1,2,850,1100,2],[1,3,400,600,1],[1,4,600,800,1]],text:{ayahs:[[1,[[1,'','',1],[2,'','',2],[3,'','',3],[4,'','',4]]]]}},ayahs:{surah:1,ayahs:[[1,100,1100],[2,1300,1900]]}});
+ assert.deepEqual(recordedSelectionBounds(timeline,verses,{ayah:1},{ayah:1}),{start:.1,end:1.1});
+ assert.deepEqual(recordedSelectionBounds(timeline,verses,{ayah:1,wordIndex:1},{ayah:1,wordIndex:1}),{start:.2,end:.4});
+ assert.deepEqual(recordedSelectionBounds(timeline,verses,{ayah:1,wordIndex:1},{ayah:1,wordIndex:3}),{start:.2,end:.8});
+ assert.equal(recordedSelectionBounds(timeline,verses,{ayah:2,wordIndex:0},{ayah:2,wordIndex:0}),null);
+ assert.deepEqual(recordedSelectionBounds(timeline,verses,{ayah:1},{ayah:2}),{start:.1,end:1.9});
 });

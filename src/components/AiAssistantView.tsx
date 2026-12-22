@@ -27,6 +27,7 @@ interface VerifiedVerseCard {
 interface AssistantMessage {
   id: string;
   role: 'user' | 'model';
+  connected?:boolean;
   text: string;
   verses?: VerifiedVerseCard[];
   bayanItems?: BayanItem[];
@@ -37,6 +38,7 @@ interface AssistantMessage {
 
 interface AiAssistantViewProps {
   showSuggestions: boolean;
+  connectedEnabled:boolean;
   quranLoaded: boolean;
   fixedPdfCount: number;
   addedPdfCount: number;
@@ -54,6 +56,7 @@ const STARTER_PROMPTS = [
 
 export function AiAssistantView({
   showSuggestions,
+  connectedEnabled,
   quranLoaded,
   fixedPdfCount,
   addedPdfCount,
@@ -86,12 +89,18 @@ export function AiAssistantView({
     setInput('');
     setLoading(true);
 
-    try {
-      // Use source-grounded local retrieval even without a connection.
+    const localAnswer=async(unavailable=false)=>{
       const localHits=await searchCorpus(trimmed,'smart',6).catch(()=>null);
-      if(localHits!==null){
-        setMessages([...nextHistory,{id:'m_'+Date.now(),role:'model',text:localHits.length?'هذه أقرب المقاطع من ملفات البيان وفق البحث المحلي، وليست إجابة مولّدة.':'لم أعثر على مقطع مطابق في الفهرس المحلي.',pdfCitations:localHits}]);return;
-      }
+      if(localHits===null)throw Error('فهرس البيان المحلي غير متاح. نزّل النصوص والفهارس من إعدادات البيان.');
+      setMessages([...nextHistory,{id:'m_'+Date.now(),role:'model',text:(unavailable?'المساعد المتصل غير متاح الآن. ':'')+(localHits.length?'هذه أقرب المقاطع من ملفات البيان وفق البحث المحلي، وليست إجابة مولّدة.':'لم أعثر على مقطع مطابق في الفهرس المحلي.'),pdfCitations:localHits}]);
+    };
+    try {
+      if(!connectedEnabled||!navigator.onLine){await localAnswer(connectedEnabled);return;}
+      // Only send the question and prior turns that were explicitly processed
+      // by the connected assistant, never local-only conversation history.
+      const status=await fetch('/api/ai/status',{signal:AbortSignal.timeout(7000),cache:'no-store'});
+      if(!status.ok||!status.headers.get('content-type')?.includes('application/json')||!(await status.json()).configured){await localAnswer(true);return;}
+
       const notesContext = includeNotesFlag
         ? notes.map((n) => ({
             kind: n.kind,
@@ -106,9 +115,10 @@ export function AiAssistantView({
       const res = await fetch('/api/ai/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal:AbortSignal.timeout(30000),
         body: JSON.stringify({
           message: trimmed,
-          history: messages.map((m) => ({ role: m.role, text: m.text })),
+          history: messages.filter(m=>m.connected).slice(-20).map((m) => ({ role: m.role, text: m.text })),
           includeNotes: includeNotesFlag,
           notesContext,
         }),
@@ -121,6 +131,7 @@ export function AiAssistantView({
       const modelMsg: AssistantMessage = {
         id: `m_${Date.now()}`,
         role: 'model',
+        connected:true,
         text: data.reply || '',
         verses: data.verses ?? [],
         bayanItems: data.bayanItems ?? [],
@@ -128,9 +139,10 @@ export function AiAssistantView({
         missingBayanRefs: data.missingBayanRefs ?? [],
         quranLoaded: data.quranLoaded,
       };
-      setMessages((prev) => [...prev, modelMsg]);
+      setMessages([...nextHistory.slice(0,-1),{...userMsg,connected:true},modelMsg]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حدث خطأ أثناء الاتصال بالمساعد.');
+      if(connectedEnabled){try{await localAnswer(true);}catch(e){setError(e instanceof Error?e.message:'تعذر البحث المحلي.');}}
+      else setError(err instanceof Error ? err.message : 'حدث خطأ أثناء البحث المحلي.');
     } finally {
       setLoading(false);
     }
@@ -139,7 +151,7 @@ export function AiAssistantView({
   const handleRequestSubmit = (promptText: string) => {
     if (!promptText.trim()) return;
     // Ask permission explicitly if user has saved notes/recordings and hasn't decided yet
-    if (notes.length > 0 && notesPermission === 'unset') {
+    if (connectedEnabled && navigator.onLine && notes.length > 0 && notesPermission === 'unset') {
       setPendingPrompt(promptText.trim());
       return;
     }
@@ -167,6 +179,7 @@ export function AiAssistantView({
             <p className="text-sm text-[#4F6264] dark:text-[#A3B8BA] mt-1">
               اسألني — يعتمد المساعد <strong>حصريًا</strong> على قاعدة ملفات البيان (PDF) كمصدر وحيد للإجابة مع التوثيق برقم الصفحة.
             </p>
+            <p className="text-sm font-semibold mt-2">{connectedEnabled?'المساعد المتصل عند توفر الخادم، مع البحث المحلي احتياطيًا':'البحث المحلي في البيان دون إرسال الأسئلة'} </p>
             <details className="mt-2 text-xs font-semibold"><summary>مصادر الإجابة</summary><div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-[#135D66] dark:text-[#68C7D2]">
               <span className="inline-flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
@@ -183,7 +196,7 @@ export function AiAssistantView({
             </div></details>
           </div>
 
-          {notes.length > 0 && (
+          {connectedEnabled && notes.length > 0 && (
             <button
               type="button"
               onClick={() =>

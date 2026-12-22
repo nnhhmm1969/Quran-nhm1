@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, BookOpen, Layers, Bookmark, Star, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
   SURAH_METADATA,
@@ -11,6 +11,7 @@ import type { VerseMarkers } from '../types';
 
 interface QuranIndexDrawerProps {
   open: boolean;
+  modal?: boolean;
   initialTab?: IndexTab;
   onClose: () => void;
   currentSurah: number;
@@ -22,6 +23,7 @@ type IndexTab = 'surahs' | 'ajza' | 'ahzab' | 'marks';
 
 export function QuranIndexDrawer({
   open,
+  modal = false,
   initialTab = 'surahs',
   onClose,
   currentSurah,
@@ -30,6 +32,21 @@ export function QuranIndexDrawer({
 }: QuranIndexDrawerProps) {
   const [tab, setTab] = useState<IndexTab>(initialTab);
   const [filterText, setFilterText] = useState('');
+  const closeButton=useRef<HTMLButtonElement>(null);
+  const onCloseRef=useRef(onClose);
+  onCloseRef.current=onClose;
+  useEffect(()=>{
+    if(!modal||!open)return;
+    const previous=document.activeElement as HTMLElement|null;
+    const overflow=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    closeButton.current?.focus({preventScroll:true});
+    const handleBack=(e:Event)=>{e.preventDefault();onCloseRef.current();};
+    const handleKey=(e:KeyboardEvent)=>{if(e.key==='Escape')handleBack(e);};
+    window.addEventListener('qk-index-back',handleBack);
+    window.addEventListener('keydown',handleKey);
+    return()=>{document.body.style.overflow=overflow;window.removeEventListener('qk-index-back',handleBack);window.removeEventListener('keydown',handleKey);if(previous?.isConnected)previous.focus({preventScroll:true});};
+  },[modal,open]);
 
   if (!open) return null;
 
@@ -47,10 +64,12 @@ export function QuranIndexDrawer({
     return { surah: s, ayah: a, surahName: getSurahMeta(s)?.name ?? `سورة ${s}` };
   };
 
-  return (
+  const content = (
     <div
-      className="rounded-2xl bg-[#FAF4E6] dark:bg-[#122427] border-2 border-[#C8A24E] shadow-xl p-4 sm:p-5 mb-5"
-      role="region"
+      className={'rounded-2xl bg-[#FAF4E6] dark:bg-[#122427] border-2 border-[#C8A24E] shadow-xl p-4 sm:p-5 '+(modal?'w-full max-w-xl max-h-[85dvh] overflow-y-auto overscroll-contain':'mb-5')}
+      role={modal?'dialog':'region'}
+      aria-modal={modal||undefined}
+      onClick={modal?e=>e.stopPropagation():undefined}
       aria-label="فهرس المصحف الشريف"
     >
       <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#C8A24E]/40">
@@ -60,6 +79,7 @@ export function QuranIndexDrawer({
         </div>
         <button
           type="button"
+          ref={closeButton}
           onClick={onClose}
           aria-label="إغلاق الفهرس"
           className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
@@ -258,4 +278,5 @@ export function QuranIndexDrawer({
       )}
     </div>
   );
+  return modal?<div className="fixed inset-0 z-[51] bg-black/45 flex items-center justify-center p-3 sm:p-5" onClick={onClose}>{content}</div>:content;
 }

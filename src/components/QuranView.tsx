@@ -1,4 +1,8 @@
-import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSeek,downloadSyncedAudio,localSyncedAudio,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
+import {exactTajweedWords,localTajweed,tajweedColor,validateTajweedDataset,type TajweedDataset} from '../utils/tajweedDisplay';
+import {loadTajweedAnnotations,saveTajweedAnnotations} from '../utils/offlineStore';
+import {useBackLayer,requestAppBack} from '../utils/backNavigation';
+import {MushafLeaf,LEAF_WIDTH} from './MushafLeaf';
+import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSelectionBounds,downloadSyncedAudio,localSyncedAudio,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
 import { noteCoversVerse, noteHighlight } from '../utils/readingEnhancements';
 import { ReadingSizeControl } from './ReadingSizeControl';
 import { corpusVerseIds } from '../utils/bayanCorpus';
@@ -7,6 +11,7 @@ import {createScopeMatcher,compareScopeMatches} from '../utils/bayanScopeRank';
 import { PAGE_STARTS, pageForIndex, readingSpread } from '../data/pageStarts';
 import { loadLocalAudio, saveLocalAudio, loadLocalJson, saveLocalJson } from '../utils/offlineStore';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   BookOpen, MoreVertical, ChevronDown, ArrowRight, Bookmark,
   List,
@@ -92,6 +97,7 @@ interface QuranViewProps {
   onOpenRecordingModal: (loc: TextLocationRef) => void;
   onOpenPdfPage: (pdfId: string, pageNumber: number) => void;
   onGoToBayanSection: () => void;
+  onGoToHifz: (verse:QuranVerse) => void;
 }
 
 interface AyahMenuTarget {
@@ -147,9 +153,22 @@ export function QuranView({
   onOpenNoteModal,
   onOpenRecordingModal,
   onOpenPdfPage,
-  onGoToBayanSection,
+  onGoToBayanSection, onGoToHifz,
 }: QuranViewProps) {
   const [fullPage, setFullPage] = useState(false);
+  const [tajweedData,setTajweedData]=useState<TajweedDataset>({});
+  const [tajweedStatus,setTajweedStatus]=useState('');
+  useEffect(()=>{let active=true;void loadTajweedAnnotations().then(d=>{if(active)setTajweedData(d);});return()=>{active=false;};},[]);
+  const importTajweed=async(file:File)=>{
+    try{if(file.size>30*1024*1024)throw Error('حجم الملف أكبر من الحد المسموح.');
+      const {data,rejected}=validateTajweedDataset(JSON.parse(await file.text()),verses);
+      const count=Object.keys(data).length;
+      if(!count)throw Error('لم تتطابق أي آية مع النص المعتمد حرفًا وحركة.');
+      const next={...tajweedData,...data};await saveTajweedAnnotations(next);setTajweedData(next);
+      setTajweedStatus('حُفظت '+toArabicDigits(count)+' آية مطابقة دون تغيير النص. رُفضت '+toArabicDigits(rejected)+' آية.');
+    }catch(e){setTajweedStatus(e instanceof Error?e.message:'تعذر استيراد الألوان.');}
+  };
+
   const [readerOptions,setReaderOptions]=useState(false);
   const [audioExpanded,setAudioExpanded]=useState(false);
   const [noteVerse,setNoteVerse]=useState<QuranVerse|null>(null);
@@ -157,12 +176,23 @@ export function QuranView({
   const [keepAwake,setKeepAwake]=useState(false);
   useEffect(()=>{let lock:any;let gone=false; if(keepAwake&&'wakeLock' in navigator){(navigator as any).wakeLock.request('screen').then((l:any)=>{if(gone)l.release();else lock=l;}).catch(()=>{});}return()=>{gone=true;lock?.release();};},[keepAwake]);
   useEffect(()=>{setFullPage(false);setReaderOptions(false);},[pageMode]);
-  const twoPages=pageMode?settings.mushafTwoPages:settings.digitalTwoPages;
-  const setTwoPages=(v:boolean)=>onUpdateSettings(pageMode?{mushafTwoPages:v}:{digitalTwoPages:v});
+  const twoPages=fullPage?false:pageMode?settings.mushafTwoPages:settings.digitalTwoPages;
+  const setTwoPages=(v:boolean)=>{if(fullPage&&v)setFullPage(false);onUpdateSettings(pageMode?{mushafTwoPages:v}:{digitalTwoPages:v});};
 
   const [pinchStart, setPinchStart] = useState<{distance:number,size:number}|null>(null);
   const size=pageMode?(twoPages?settings.mushafSpreadSize:settings.mushafFontSize):(twoPages?settings.digitalSpreadSize:settings.fontSize);
-  const changeSize=(n:number)=>{if(Number.isFinite(n)&&n>=1)onUpdateSettings(pageMode?(twoPages?{mushafSpreadSize:n}:{mushafFontSize:n}):(twoPages?{digitalSpreadSize:n}:{fontSize:n}));};
+  const changeSize=(n:number)=>{if(Number.isFinite(n)&&n>=1)onUpdateSettings(pageMode?(twoPages?{mushafSpreadSize:Math.min(n,60)}:{mushafFontSize:Math.min(n,96)}):(twoPages?{digitalSpreadSize:n}:{fontSize:n}));};
+  const bookViewport=useRef<HTMLDivElement>(null);
+  const [bookWidth,setBookWidth]=useState(360);
+  useLayoutEffect(()=>{
+    if(!pageMode||!bookViewport.current)return;
+    const element=bookViewport.current;
+    const measure=()=>setBookWidth(element.clientWidth);
+    measure();const observer=new ResizeObserver(measure);observer.observe(element);
+    return()=>observer.disconnect();
+  },[pageMode,fullPage]);
+  const bookZoom=Math.max(.5,Math.min(6,size/(twoPages?10:16)));
+  const leafScale=Math.max(.12,Math.min(1.2,(bookWidth-10)/(LEAF_WIDTH*(twoPages?2:1))))*bookZoom;
   const chosenReciter = reciters.find(r=>r.id===settings.selectedReciterId) ?? reciters[0];
   const selectedPage = pageForIndex(Math.max(0, verses.findIndex(v=>v.surah===currentSurah && v.ayah===(focusedAyah??1))));
   const shownPages = readingSpread(selectedPage,twoPages);
@@ -170,6 +200,8 @@ export function QuranView({
   const pageGroups = useMemo(()=>shownPages.map(page=>({page,items:verses.slice(PAGE_STARTS[page-1],PAGE_STARTS[page]??verses.length)})),[verses,firstPage,shownPages.length]);
   const changePage = (page:number) => { const v=verses[PAGE_STARTS[Math.max(1,Math.min(604,page))-1]]; if(v){setSelectedAyahId(v.id);onChangePosition(v.surah,v.ayah);} };
   const [indexOpen, setIndexOpen] = useState(false);
+
+
   const [replaceDrawerOpen, setReplaceDrawerOpen] = useState(false);
   const [replaceSuccess, setReplaceSuccess] = useState<string | null>(null);
   const [selectedAyahId, setSelectedAyahId] = useState<string | null>(null);
@@ -201,20 +233,36 @@ export function QuranView({
   const [introOffsetSec, setIntroOffsetSec] = useState(0);
   const [playingSurah, setPlayingSurah] = useState<number | null>(null);
 
-  const longPressTimerRef = useRef<number | null>(null);
   const selectionTimerRef = useRef<number|null>(null);
-  const pressRef=useRef<{target:AyahMenuTarget;started:number;moved:boolean;pointerId:number;selectedTap?:boolean}|null>(null);
+  const pressRef=useRef<{target:AyahMenuTarget;started:number;moved:boolean;pointerId:number;touch?:boolean;selectedTap?:boolean}|null>(null);
   const [selection,setSelection]=useState<{anchor:number;end:number}|null>(null);
   const selectionRef=useRef<{anchor:number;end:number}|null>(null);
   const readingRef=useRef<HTMLDivElement>(null);
+  const touchMoveRef=useRef<(e:TouchEvent)=>void>(()=>{});
   const [handlePoints,setHandlePoints]=useState<{anchor:{x:number;y:number};end:{x:number;y:number}}|null>(null);
   const swipeRef=useRef<{x:number;y:number;time:number}|null>(null);
   const handleDrag=useRef<'anchor'|'end'|null>(null);
 
   const setRange=(r:{anchor:number;end:number}|null)=>{selectionRef.current=r;setSelection(r);};
 
+  // Close the single topmost reading layer. Parent modals have priority.
+  const readingBack=()=>{
+    if(activeQuoteModal)setActiveQuoteModal(null);
+    else if(bayanPopoverOpen)setBayanPopoverOpen(false);
+    else if(noteVerse)setNoteVerse(null);
+    else if(replaceDrawerOpen)setReplaceDrawerOpen(false);
+    else if(contextMenu)setContextMenu(null);
+    else if(indexOpen)setIndexOpen(false);
+    else if(readerOptions)setReaderOptions(false);
+    else if(selection){setRange(null);setSelectedWord(null);}
+    else if(audioExpanded)setAudioExpanded(false);
+    else if(fullPage)setFullPage(false);
+    else if(audioVisible)stopAudio();
+  };
+  useBackLayer(!!(activeQuoteModal||bayanPopoverOpen||noteVerse||replaceDrawerOpen||contextMenu||indexOpen||readerOptions||selection||audioExpanded||fullPage||audioVisible),50,readingBack);
   const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const clipBoundsRef=useRef<{start:number;end:number}|null>(null);
   const verseRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const surahVerses = useMemo(
@@ -341,10 +389,6 @@ export function QuranView({
   const cancelLongPress = () => {
     if(selectionTimerRef.current!==null){window.clearTimeout(selectionTimerRef.current);selectionTimerRef.current=null;}
     pressRef.current=null;
-    if (longPressTimerRef.current) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
     pressOriginRef.current = null;
   };
 
@@ -362,11 +406,11 @@ export function QuranView({
 
   useEffect(()=>{
     const node=readingRef.current;if(!node)return;
-    const onMove=(e:TouchEvent)=>{if(e.touches.length===1&&pressRef.current&&selectionRef.current&&e.cancelable)e.preventDefault();};
+    const onMove=(e:TouchEvent)=>touchMoveRef.current(e);
     node.addEventListener('touchmove',onMove,{passive:false});return()=>node.removeEventListener('touchmove',onMove);
   },[quranStatus]);
   useEffect(()=>{if(audioOnOpen){setAudioVisible(true);onAudioOpened();}},[audioOnOpen,onAudioOpened]);
-  useEffect(()=>{audioGeneration.current++;setAudioLoading(false);if(audioRef.current){audioRef.current.pause();audioRef.current=null;setAudioPlaying(false);setAudioCurrentTime(0);setAudioDuration(0);setPlayingSurah(null);}},[settings.selectedReciterId]);
+  useEffect(()=>{audioGeneration.current++;clipBoundsRef.current=null;setAudioLoading(false);if(audioRef.current){audioRef.current.pause();audioRef.current=null;setAudioPlaying(false);setAudioCurrentTime(0);setAudioDuration(0);setPlayingSurah(null);}},[settings.selectedReciterId]);
   // Poll smooth word-sync timer while playing
   useEffect(() => {
     if (!audioPlaying) return;
@@ -417,16 +461,17 @@ export function QuranView({
     }
   };
 
-  const startOrSeekSurahAudio = async (targetSurah: number, seekSeconds = 0, ayah = 1, targetWord?:number, seekTarget=false) => {
+  const startOrSeekSurahAudio = async (targetSurah: number, seekSeconds = 0, ayah = 1, targetWord?:number, seekTarget=false, selectedEnd?:{surah:number;ayah:number;wordIndex?:number}) => {
     const generation=++audioGeneration.current;
+    clipBoundsRef.current=null;
     window.dispatchEvent(new Event("qk-reader-audio-start"));
-    if(audioRef.current){audioRef.current.pause();if(audioRef.current.src.startsWith("blob:"))URL.revokeObjectURL(audioRef.current.src);audioRef.current=null;}setAudioPlaying(false);setAudioLoading(true);setAudioVisible(true);setAudioError(null);
+    if(audioRef.current){audioRef.current.pause();if(audioRef.current.src.startsWith("blob:"))URL.revokeObjectURL(audioRef.current.src.split("#")[0]);audioRef.current=null;}setAudioPlaying(false);setAudioLoading(true);setAudioVisible(true);setAudioError(null);
     const reciter = reciters.find((r) => r.id === settings.selectedReciterId) ?? reciters[0];
     const entry = ISLAM_SOBHI_SURAH_AUDIO[targetSurah];
     const saved=await loadLocalAudio(reciter?.id??"islam_sobhi",targetSurah);
     const template = reciter?.audioUrlTemplate;
     const customUrl = template?.replaceAll("{surah3}",String(targetSurah).padStart(3,"0")).replaceAll("{ayah3}",String(ayah).padStart(3,"0")).replaceAll("{surah}",String(targetSurah)).replaceAll("{ayah}",String(ayah));
-    let local=saved;let audioUrl:string|undefined;let sync:ReturnType<typeof makeRecordedTimeline>={words:[],ayahs:[]};let notice='';
+    let local=saved;let audioUrl:string|undefined;let sync:ReturnType<typeof makeRecordedTimeline>={words:[],ayahs:[]};let notice='';let clipEnd:number|undefined;
     if(reciter?.id==="islam_sobhi"){
       const matched=await localSyncedAudio(targetSurah);
       try{
@@ -438,16 +483,27 @@ export function QuranView({
         local=matched??saved;audioUrl=local?undefined:entry?.url;notice='التوقيت المطابق غير متاح؛ تشغيل دون تظليل تقديري.';
       }
       if(!navigator.onLine&&!local&&saved){local=saved;sync={words:[],ayahs:[]};notice='ملف محلي سابق؛ لا تتوفر له توقيتات مطابقة.';}
-      if(seekTarget){const t=recordedSeek(sync,ayah,targetWord);if(t===null){if(generation===audioGeneration.current){setAudioError('لا يتوفر توقيت مطابق للموضع المحدد. يمكنك تشغيل السورة من بدايتها.');setAudioLoading(false);}return;}seekSeconds=Math.max(0,t+introOffsetSec);}
+      if(seekTarget){
+        const targetEnd=selectedEnd&&selectedEnd.surah===targetSurah?selectedEnd:{ayah:selectedEnd?getSurahMeta(targetSurah)?.ayahCount??ayah:ayah,wordIndex:selectedEnd?undefined:targetWord};
+        const b=recordedSelectionBounds(sync,verses.filter(v=>v.surah===targetSurah),{ayah,wordIndex:targetWord},targetEnd);
+        if(!b){if(generation===audioGeneration.current){setAudioError('لا تتوفر حدود صوتية مطابقة للتحديد. لن تُشغَّل آيات أخرى بدلًا منه.');setAudioLoading(false);}return;}
+        seekSeconds=Math.max(0,b.start+introOffsetSec);clipEnd=Math.max(seekSeconds,b.end+introOffsetSec);
+      }
     }else{audioUrl=customUrl;notice='هذا القارئ لا يملك توقيتات مطابقة بعد.';}
     if(generation!==audioGeneration.current)return;
     if(local)audioUrl=URL.createObjectURL(local);
     if(!audioUrl||(!local&&!navigator.onLine)){setAudioError("لا يوجد ملف تلاوة محلي لهذه السورة أو اتصال بالإنترنت.");setAudioLoading(false);return;}
     setRecorded(sync);setSyncMode(sync.words.length?'words':sync.ayahs.length?'ayahs':'none');setTimingNotice(notice);
     const ayahMode = !local && reciter?.id !== "islam_sobhi" && !!template && /\{ayah(?:3)?\}/.test(template);
+    if(seekTarget&&reciter?.id!=='islam_sobhi'&&(!ayahMode||targetWord!==undefined||selectedEnd?.wordIndex!==undefined)){
+      if(audioUrl.startsWith('blob:'))URL.revokeObjectURL(audioUrl);
+      setAudioError('لا يتوفر لهذا القارئ توقيت مطابق للكلمات المحددة. اختر إسلام صبحي أو ملف آية مستقلاً.');setAudioLoading(false);return;
+    }
     if (ayahMode) seekSeconds=0;
 
-    const audio = new Audio(audioUrl);
+    // Native media fragments also constrain playback when the page is in the background.
+    clipBoundsRef.current=clipEnd!==undefined?{start:seekSeconds,end:clipEnd}:null;
+    const audio = new Audio(clipEnd!==undefined?audioUrl.split('#')[0]+'#t='+seekSeconds.toFixed(3)+','+clipEnd.toFixed(3):audioUrl);
     audio.preload = 'metadata';
     audio.playbackRate = playbackRate;
     audioRef.current = audio;
@@ -472,6 +528,9 @@ export function QuranView({
     audio.onloadedmetadata = () => {
       if(generation!==audioGeneration.current)return;
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        if(clipEnd!==undefined&&(seekSeconds>=audio.duration||clipEnd>audio.duration+.1)){
+          audio.pause();audioGeneration.current++;setAudioPlaying(false);setAudioLoading(false);setAudioError('ملف الصوت لا يطابق حدود التحديد.');return;
+        }
         setAudioDuration(audio.duration);
       }
       applyInitialSeek();
@@ -484,17 +543,28 @@ export function QuranView({
       setAudioLoading(false);
     };
 
-    audio.ontimeupdate = () => {
+    let finished=false;
+    const finish=()=>{
+      if(finished||generation!==audioGeneration.current)return;
+      finished=true;audio.pause();
+      if(seekTarget){
+        if(ayahMode&&selectedEnd&&(targetSurah<selectedEnd.surah||ayah<selectedEnd.ayah)){
+          const more=ayah<(getSurahMeta(targetSurah)?.ayahCount??0);
+          void startOrSeekSurahAudio(more?targetSurah:targetSurah+1,0,more?ayah+1:1,undefined,true,selectedEnd);return;
+        }
+        if(selectedEnd&&targetSurah<selectedEnd.surah){void startOrSeekSurahAudio(targetSurah+1,0,1,undefined,true,selectedEnd);return;}
+        stopAudio();return;
+      }
+      if(ayahMode&&ayah<(getSurahMeta(targetSurah)?.ayahCount??0)){void startOrSeekSurahAudio(targetSurah,0,ayah+1);return;}
+      setAudioPlaying(false);setAudioCurrentTime(0);
+    };
+    audio.ontimeupdate=()=>{
       if(generation!==audioGeneration.current)return;
       setAudioCurrentTime(audio.currentTime);
+      if(clipEnd!==undefined&&audio.currentTime>=clipEnd-.015)finish();
     };
-
-    audio.onended = () => {
-      if(generation!==audioGeneration.current)return;
-      if (ayahMode && ayah < (getSurahMeta(targetSurah)?.ayahCount ?? 0)) { void startOrSeekSurahAudio(targetSurah,0,ayah+1); return; }
-      setAudioPlaying(false);
-      setAudioCurrentTime(0);
-    };
+    audio.onpause=()=>{if(clipEnd!==undefined&&audio.currentTime>=clipEnd-.06)finish();};
+    audio.onended=finish;
 
     audio.onerror = () => {
       if(generation!==audioGeneration.current)return;
@@ -537,10 +607,10 @@ export function QuranView({
   };
 
   const stopAudio = () => {
-    audioGeneration.current++;setAudioLoading(false);
+    audioGeneration.current++;clipBoundsRef.current=null;setAudioLoading(false);
     if (audioRef.current) {
       audioRef.current.pause();
-      if(audioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(audioRef.current.src);
+      if(audioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(audioRef.current.src.split("#")[0]);
       audioRef.current = null;
     }
     setAudioPlaying(false);
@@ -649,53 +719,88 @@ export function QuranView({
   };
   const openSelected=()=>{
     const r=selectionRef.current,target=r&&targetForSelection(r);
-    if(target){window.setTimeout(()=>openOptionsMenu(target,'word'),90);}
+    if(target)openOptionsMenu(target,'word');
+  };
+  // Activate the range synchronously, including its visible handles, before
+  // requesting haptic feedback. Never signal a pending/cancelled selection.
+  const activateSelection=(feedback:boolean)=>{
+    const press=pressRef.current;
+    if(!press||press.selectedTap||selectionRef.current)return;
+    const {verse,wordIndex}=press.target;
+    const first=wordIndex===undefined?selectableWords.findIndex(w=>w.verse.id===verse.id):wordPositions.get(verse.id+':'+wordIndex);
+    if(first===undefined||first<0)return;
+    const last=wordIndex===undefined?selectableWords.reduce((last,w,i)=>w.verse.id===verse.id?i:last,first):first;
+    if(selectionTimerRef.current!==null){clearTimeout(selectionTimerRef.current);selectionTimerRef.current=null;}
+    flushSync(()=>setRange({anchor:first,end:Math.max(first,last)}));
+    if(feedback&&press.touch&&typeof navigator.vibrate==='function'){
+      try{navigator.vibrate(18);}catch{/* Haptics are optional on this device. */}
+    }
+  };
+  const beginPress=(target:AyahMenuTarget,x:number,y:number,pointerId:number,touch:boolean)=>{
+    cancelLongPress();
+    const position=target.wordIndex===undefined?undefined:wordPositions.get(target.verse.id+':'+target.wordIndex);
+    const previous=selectionRef.current;
+    const selectedTap=!!previous&&position!==undefined&&position>=Math.min(previous.anchor,previous.end)&&position<=Math.max(previous.anchor,previous.end);
+    if(!selectedTap)setRange(null);
+    pressOriginRef.current={x,y};
+    pressRef.current={target,started:performance.now(),moved:false,pointerId,touch,selectedTap};
+    if(!selectedTap)selectionTimerRef.current=window.setTimeout(()=>activateSelection(true),1000);
   };
   const startLongPress=(e:React.PointerEvent,verse:QuranVerse,wordIndex?:number,wordText?:string)=>{
-    if(!e.isPrimary||e.button!==0)return;
-    e.stopPropagation();cancelLongPress();
-    const position=wordIndex===undefined?undefined:wordPositions.get(verse.id+':'+wordIndex);
-    const previous=selectionRef.current;
-    if(previous&&position!==undefined&&position>=Math.min(previous.anchor,previous.end)&&position<=Math.max(previous.anchor,previous.end)){
-      pressRef.current={target:{verse,wordIndex,wordText,x:e.clientX,y:e.clientY},started:performance.now(),moved:false,pointerId:e.pointerId,selectedTap:true};pressOriginRef.current={x:e.clientX,y:e.clientY};return;
-    }
-    setRange(null);
-    const target={verse,wordIndex,wordText,x:e.clientX,y:e.clientY};
-    pressOriginRef.current={x:e.clientX,y:e.clientY};
-    pressRef.current={target,started:performance.now(),moved:false,pointerId:e.pointerId};
-    // Capture the initiating touch so drag selection continues across words.
+    if(e.pointerType==='touch'||!e.isPrimary||e.button!==0)return;
+    e.stopPropagation();
+    beginPress({verse,wordIndex,wordText,x:e.clientX,y:e.clientY},e.clientX,e.clientY,e.pointerId,false);
     try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}
-    selectionTimerRef.current=window.setTimeout(()=>{
-      if(!pressRef.current)return;
-      const first=wordIndex===undefined?selectableWords.findIndex(w=>w.verse.id===verse.id):wordPositions.get(verse.id+':'+wordIndex);
-      if(first!==undefined&&first>=0){
-        const last=wordIndex===undefined?selectableWords.reduce((last,w,i)=>w.verse.id===verse.id?i:last,first):first;
-        setRange({anchor:first,end:Math.max(first,last)});
-      }
-    },1500);
-
   };
-  const handlePointerMoveCheck=(e:React.PointerEvent)=>{
-    const press=pressRef.current,origin=pressOriginRef.current;if(!press||!origin||press.pointerId!==e.pointerId)return;
-    if(Math.hypot(e.clientX-origin.x,e.clientY-origin.y)<=8)return;
+  const movePress=(x:number,y:number)=>{
+    const press=pressRef.current,origin=pressOriginRef.current;if(!press||!origin)return;
+    if(!press.moved&&Math.hypot(x-origin.x,y-origin.y)<=8)return;
     if(!selectionRef.current){cancelLongPress();return;}
     press.moved=true;
     if(press.selectedTap)return;
-    if(longPressTimerRef.current!==null){clearTimeout(longPressTimerRef.current);longPressTimerRef.current=null;}
-    const end=wordAt(e.clientX,e.clientY);if(end!==null)setRange({...selectionRef.current,end});
+    const end=wordAt(x,y);if(end!==null)setRange({...selectionRef.current,end});
+  };
+  const handlePointerMoveCheck=(e:React.PointerEvent)=>{
+    if(e.pointerType==='touch'||pressRef.current?.pointerId!==e.pointerId)return;
+    e.stopPropagation();movePress(e.clientX,e.clientY);
+  };
+  const finishSelectionPress=()=>{
+    const press=pressRef.current;
+    cancelLongPress();
+    // Only a separate, unmoved press that STARTED within an existing
+    // selection opens its menu. Creating or extending a selection never does.
+    if(press?.selectedTap&&!press.moved&&selectionRef.current)openSelected();
+    // A quick touch on unselected text does not open a menu or vibrate.
+    // Selection begins only after the one-second hold.
   };
   const finishPress=(e:React.PointerEvent)=>{
-    e.stopPropagation();const press=pressRef.current;
-    cancelLongPress();
-    if(!press)return;
-    if(selectionRef.current&&press.selectedTap&&!press.moved){openSelected();}
+    if(e.pointerType==='touch')return;
+    e.stopPropagation();finishSelectionPress();
+  };
+  const cancelPointerPress=(e:React.PointerEvent)=>{if(e.pointerType!=='touch')cancelLongPress();};
+  const beginTouchPress=(e:React.TouchEvent)=>{
+    if(e.touches.length!==1)return;
+    const t=e.touches[0],el=e.target instanceof Element?e.target.closest<HTMLElement>('[data-quran-word]'):null;
+    const item=el?selectableWords[Number(el.dataset.quranWord)]:undefined;
+    const verse=item?.verse??pageGroups.flatMap(g=>g.items).find(v=>v.id===(e.target instanceof Element?e.target.closest<HTMLElement>('[data-quran-verse]')?.dataset.quranVerse:undefined));
+    if(!verse)return;
+    beginPress({verse,wordIndex:item?.wordIndex,wordText:item?.wordText,x:t.clientX,y:t.clientY},t.clientX,t.clientY,t.identifier,true);
+  };
+  // Touch events continue across the page even when Android cancels pointer
+  // events after its native long press. Stop scrolling ONLY for an active range.
+  touchMoveRef.current=(e:TouchEvent)=>{
+    const press=pressRef.current;
+    if(!press?.touch||e.touches.length!==1)return;
+    const t=e.touches[0];if(t.identifier!==press.pointerId)return;
+    if(selectionRef.current&&e.cancelable)e.preventDefault();
+    movePress(t.clientX,t.clientY);
   };
   const dragHandle=(e:React.PointerEvent<HTMLButtonElement>,which:'anchor'|'end')=>{
     e.stopPropagation();handleDrag.current=which;e.currentTarget.setPointerCapture(e.pointerId);
   };
   const moveHandle=(e:React.PointerEvent<HTMLButtonElement>)=>{
     if(!handleDrag.current||!selectionRef.current)return;
-    const n=wordAt(e.clientX,e.clientY-18);if(n!==null)setRange({...selectionRef.current,[handleDrag.current]:n});
+    const n=wordAt(e.clientX,e.clientY-18);if(n!==null&&n!==selectionRef.current[handleDrag.current]){setRange({...selectionRef.current,[handleDrag.current]:n});}
   };
   const buildLocationFromTarget = (
     target: AyahMenuTarget,
@@ -738,7 +843,11 @@ export function QuranView({
     const targetSurah = target.verse.surah;
     const word=scopeChoice==='word'||scopeChoice==='letter'?target.wordIndex:undefined;
     setContextMenu(null);setBayanPopoverOpen(false);
-    void startOrSeekSurahAudio(targetSurah,0,target.verse.ayah,word,scopeChoice!=='surah');
+    if(scopeChoice==='letter'){setAudioVisible(true);setAudioError('لا تتوفر حدود صوتية مستقلة للحرف. اختر سماع الكلمة.');return;}
+    if(scopeChoice==='surah'){void startOrSeekSurahAudio(targetSurah,0,1);return;}
+    const range=scopeChoice==='word'?target.range:undefined;
+    const end=range?{surah:range.endSurah,ayah:range.endAyah,wordIndex:range.endWordIndex}:{surah:targetSurah,ayah:target.verse.ayah,wordIndex:word};
+    void startOrSeekSurahAudio(targetSurah,0,target.verse.ayah,word,true,end);
   };
 
 
@@ -822,7 +931,7 @@ export function QuranView({
       />
 
       <div className="noon-reader-toolbar">
-        <button type="button" className="noon-glass" aria-label="رجوع" onClick={()=>{if(pageMode){saveLocalJson('qk_mushaf_ribbon',selectedPage);}onExit();}}><ArrowRight size={18}/></button>
+        <button type="button" className="noon-glass" aria-label={fullPage?'خروج من ملء الشاشة أو رجوع':'رجوع'} onClick={()=>{if(pageMode){saveLocalJson('qk_mushaf_ribbon',selectedPage);}if(!requestAppBack())onExit();}}><ArrowRight size={18}/></button>
         <div className="flex-1"/>
         <button type="button" className="noon-glass" aria-label="خيارات القراءة" aria-expanded={readerOptions} onClick={()=>setReaderOptions(v=>!v)}><MoreVertical size={21}/></button>
       </div>
@@ -834,27 +943,32 @@ export function QuranView({
         <button className="noon-reader-option" onClick={()=>{setRibbonPage(selectedPage);saveLocalJson('qk_mushaf_ribbon',selectedPage);setReaderOptions(false);}}>وضع علامة آخر قراءة</button>
         {!!ribbonPage&&<button className="noon-reader-option" onClick={()=>{changePage(ribbonPage);setReaderOptions(false);}}>الرجوع إلى علامة القراءة · {toArabicDigits(ribbonPage)}</button>}
         <button className="noon-reader-option" onClick={()=>{setKeepAwake(v=>!v);}}>{keepAwake?'إلغاء إبقاء الشاشة مضاءة':'إبقاء الشاشة مضاءة'}</button>
+        <button className="noon-reader-option" role="switch" aria-checked={settings.showTajweed!==false} onClick={()=>onUpdateSettings({showTajweed:settings.showTajweed===false})}>{settings.showTajweed===false?'تشغيل ألوان التجويد':'إيقاف ألوان التجويد'}</button>
+        <details className="p-2 text-sm"><summary>مصدر ألوان التجويد</summary><p>تلوين الغنة في النون والميم المشددتين محليًا. بقية الأحكام تحتاج ملف تجويد موثّق مطابقًا للنص الحالي حرفًا وحركة.</p>
+          <p>الآيات المحفوظة من مصدر مستورد: {toArabicDigits(Object.keys(tajweedData).length)}</p>
+          <label className="noon-action block cursor-pointer">استيراد ملف تجويد JSON<input className="sr-only" type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)void importTajweed(f);e.currentTarget.value='';}}/></label>
+          {tajweedStatus&&<p role="status">{tajweedStatus}</p>}
+        </details>
         <button className="noon-reader-option" onClick={()=>{onOpenReadingSettings();setReaderOptions(false);}}>إعدادات القراءة</button>
         <label className="noon-reader-option gap-3">رقم الصفحة<input type="number" min={1} max={604} defaultValue={selectedPage} onKeyDown={e=>{if(e.key==='Enter'){changePage(+e.currentTarget.value);setReaderOptions(false);}}} className="w-20 border rounded p-1"/></label>
       </div>}
       {/* Mushaf Page Surface with Thin Turquoise & Gold Margins */}
       <div className={(pageMode?"noon-book-frame":"noon-digital-reader")+(twoPages?" noon-two-pages":" noon-one-page")}>
 
-        <div className="min-w-0">
+        <div ref={pageMode?bookViewport:undefined} className={pageMode?"noon-book-scroll":"min-w-0"}>
           {/* Verses Flow */}
           <div
             className="font-quran noon-quran-text text-justify select-text"
             style={{
-              fontSize: `${size}px`,
+              fontSize: pageMode?undefined:`${size}px`,
               '--qk-reader-color':
                 settings.darkMode && settings.fontColor === '#1A292B'
                   ? '#F3ECE0'
                   : settings.fontColor,
             } as React.CSSProperties}
           >
-            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>e.preventDefault()} onTouchStart={e=>{if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={e=>{const start=swipeRef.current;swipeRef.current=null;if(start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(null);}} onTouchCancel={()=>{swipeRef.current=null;setPinchStart(null);}}>
-            {pageGroups.map(group=><div key={group.page} className={pageMode?"noon-page noon-paper-"+settings.paperStyle:"noon-digital-leaf"}>
-            {group.items.map((verse) => {
+            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>{e.preventDefault();if(pressRef.current?.touch)activateSelection(false);}} onTouchStart={e=>{beginTouchPress(e);if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={e=>{if(pressRef.current?.touch&&Array.from(e.changedTouches).some(t=>t.identifier===pressRef.current?.pointerId))finishSelectionPress();const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(null);}} onTouchCancel={()=>{cancelLongPress();swipeRef.current=null;setPinchStart(null);}}>
+            {pageGroups.map(group=>{const rendered=group.items.map((verse) => {
               const annotation=noteHighlight(notesForVerse.get(verse.id)??[]);
               const isReviewed = markers.review.includes(verse.id);
               const isMemorized = markers.memorized.includes(verse.id);
@@ -863,19 +977,21 @@ export function QuranView({
               const isSelected = selectedAyahId === verse.id;
               const hasBayan = verseIdsWithBayan.has(verse.id);
               const tokens = verseTokens.get(verse.id) ?? tokenizeAyahWords(verse.text);
+              const verifiedColors = settings.showTajweed!==false&&tajweedData[verse.id]?exactTajweedWords(tajweedData[verse.id],verse.text):null;
 
               return (
                 <span key={verse.id}>
-                {verse.ayah===1 && <span className="noon-surah-heading">سورة {getSurahMeta(verse.surah)?.name}</span>}
+                {verse.ayah===1 && <><span className="noon-surah-heading">{pageMode?<span className="noon-surah-title">سورة {getSurahMeta(verse.surah)?.name}</span>:<>سورة {getSurahMeta(verse.surah)?.name}</>}</span>{pageMode&&verse.surah!==1&&verse.surah!==9&&verses[0]?.text&&<span className="noon-printed-basmala" aria-label={verses[0].text}>{verses[0].text}</span>}</>}
                 <span
                   key={verse.id}
+                  data-quran-verse={verse.id}
                   ref={(el) => {
                     verseRefs.current[verse.id] = el;
                   }}
                   onPointerDown={(e) => startLongPress(e, verse)}
                   onPointerMove={handlePointerMoveCheck}
                   onPointerUp={finishPress}
-                  onPointerCancel={cancelLongPress}
+                  onPointerCancel={cancelPointerPress}
                   className={`inline noon-verse-text cursor-pointer ${annotation?'noon-note-'+annotation:''} ${
                     isAudioActiveVerse
                       ? 'bg-[#C8A24E]/20 dark:bg-[#C8A24E]/20'
@@ -915,9 +1031,9 @@ export function QuranView({
                           }}
                           onPointerMove={handlePointerMoveCheck}
                           onPointerUp={finishPress}
-                          onPointerCancel={cancelLongPress}
+                          onPointerCancel={cancelPointerPress}
                           style={divineStyle}
-                          className={`${waqfClass} transition-colors ${inRange?"noon-selected-word":""} ${
+                          className={`${waqfClass} ${inRange?"noon-selected-word":""} ${
                             isSyncedWord
                               ? 'bg-[#C8A24E]/45 dark:bg-[#C8A24E]/50 text-[#0E4A52] dark:text-[#FFF8E1] rounded-md shadow-xs'
                               : wordHighlighted
@@ -925,7 +1041,7 @@ export function QuranView({
                               : ''
                           }`}
                         >
-                          {tok.word}
+                          {settings.showTajweed===false?tok.word:(verifiedColors?.[tok.wordIndex]??localTajweed(tok.word)).map((part,i)=>part.rule?<span key={i} className="noon-tajweed-letter" data-tajweed-rule={part.rule} style={{color:tajweedColor(part.rule)}}>{part.text}</span>:part.text)}
                         </span>{' '}
                       </span>
                     );
@@ -946,8 +1062,9 @@ export function QuranView({
                   )}{' '}
                 </span></span>
               );
+            });
+            return pageMode?<MushafLeaf key={group.page} page={group.page} surah={getSurahMeta(group.items[0]?.surah??1)?.name??''} juz={group.items[0]?.juz??1} style={settings.paperStyle} scale={leafScale} contentKey={group.items.map(v=>v.text).join(" ")}>{rendered}</MushafLeaf>:<div key={group.page} className="noon-digital-leaf">{rendered}<div className="noon-page-number">{toArabicDigits(group.page)}</div></div>;
             })}
-            {<div className="noon-page-number">{toArabicDigits(group.page)}</div>}</div>)}
             {pageMode&&shownPages.includes(ribbonPage)&&<span className="noon-red-ribbon" title="علامة آخر قراءة" aria-label="علامة آخر قراءة"/>}
             </div>
           </div>
@@ -956,16 +1073,16 @@ export function QuranView({
 
       </div>
 
-      {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
+      {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" data-edge={(which==='anchor'?selection.anchor<=selection.end:selection.end<selection.anchor)?'start':'end'} style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
       {selection&&<div className="noon-selection-controls" role="region" aria-label="تحديد النص">
         <span>اسحب مؤشري التحديد</span>
         <button type="button" className="noon-action" onClick={openSelected}>خيارات المحدد</button>
         <button type="button" aria-label="إلغاء التحديد" onClick={()=>setRange(null)}>×</button>
       </div>}
-      {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{toArabicDigits(size)} بكسل</div>}
+      {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{pageMode?toArabicDigits(Math.round(bookZoom*100))+"٪":toArabicDigits(size)+" بكسل"}</div>}
       <nav aria-label="التنقل في القراءة" className="noon-reader-nav">
         <button type="button" disabled={firstPage===1} onClick={()=>{changePage(firstPage-shownPages.length);window.scrollTo({top:0});}}>السابق</button>
-        <div className="noon-inline-zoom" dir="ltr"><button type="button" aria-label="تصغير" onClick={()=>changeSize(Math.max(1,size-1))}>−</button><span aria-label="حجم الخط">{toArabicDigits(size)}</span><button type="button" aria-label="تكبير" onClick={()=>changeSize(size+1)}>+</button></div>
+        <div className="noon-inline-zoom" dir="ltr"><button type="button" aria-label="تصغير" onClick={()=>changeSize(Math.max(1,size-1))}>−</button><span aria-label={pageMode?"تكبير المصحف":"حجم الخط"}>{pageMode?toArabicDigits(Math.round(bookZoom*100))+"٪":toArabicDigits(size)}</span><button type="button" aria-label="تكبير" onClick={()=>changeSize(size+1)}>+</button></div>
         <button type="button" disabled={shownPages.includes(604)} onClick={()=>{changePage(firstPage+shownPages.length);window.scrollTo({top:0});}}>التالي</button>
       </nav>
       {/* Synchronized Islam Sobhi Audio Player Bar */}
@@ -1090,12 +1207,12 @@ export function QuranView({
             </span>
             <input
               type="range"
-              min={0}
-              max={Math.max(1, effectiveDuration)}
+              min={clipBoundsRef.current?.start??0}
+              max={clipBoundsRef.current?.end??Math.max(1, effectiveDuration)}
               step={0.1}
-              value={Math.min(audioCurrentTime, Math.max(1, effectiveDuration))}
+              value={Math.max(clipBoundsRef.current?.start??0,Math.min(audioCurrentTime,clipBoundsRef.current?.end??Math.max(1,effectiveDuration)))}
               onChange={(e) => {
-                const sec = Number(e.target.value);
+                const sec = Math.max(clipBoundsRef.current?.start??0,Math.min(Number(e.target.value),clipBoundsRef.current?.end??Infinity));
                 setAudioCurrentTime(sec);
                 if (audioRef.current) {
                   audioRef.current.currentTime = sec;
@@ -1120,7 +1237,7 @@ export function QuranView({
       {/* Ayah/Word Options Menu + Smaller Attached Bayan Popover ("نافذة أصغر ولاصقة للنافذة نفسها") */}
       {contextMenu && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-3 sm:p-4"
+          className="qk-dialog-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-3 sm:p-4"
           onClick={() => {
             setContextMenu(null);
             setBayanPopoverOpen(false);
@@ -1156,14 +1273,15 @@ export function QuranView({
               </div>
 
               {!!(notesForVerse.get(contextMenu.verse.id)?.length)&&<button className="noon-action w-full mb-2" onClick={()=>{setNoteVerse(contextMenu.verse);setContextMenu(null);setBayanPopoverOpen(false);}}>عرض الملاحظات والتسجيلات</button>}
+
               {contextMenu.range&&<p className="text-xs bg-[#135D66]/10 rounded p-2 mb-2">{contextMenu.range.text}</p>}
               {contextMenu.wordText && !contextMenu.range && <div className="mb-2 flex flex-wrap gap-1 items-center" aria-label="تحديد الحرف">
                 <span className="text-xs">الحروف:</span>
                 {segmentArabicWordLetters(contextMenu.wordText).map((unit,idx)=><button key={idx} type="button" aria-pressed={scopeChoice==='letter'&&contextMenu.letterIndex===idx} className="noon-action font-quran" onClick={()=>{setContextMenu({...contextMenu,letterIndex:idx,letterText:unit});setScopeChoice('letter');}}>{unit}</button>)}
               </div>}
-              <div className="grid grid-cols-3 gap-1 mb-3">
+              <details className="noon-advanced-menu mb-2"><summary>علامات الحفظ والمراجعة والمفضلة</summary><div className="grid grid-cols-3 gap-1 mt-2">
                 {([{key:'memorized',label:'حفظ',icon:CheckCircle2},{key:'review',label:'مراجعة',icon:RotateCcw},{key:'favorite',label:'مفضلة',icon:Star}] as const).map(({key,label,icon:Icon})=><button key={key} type="button" aria-pressed={markers[key].includes(contextMenu.verse.id)} className={'noon-action flex flex-col items-center text-xs '+(markers[key].includes(contextMenu.verse.id)?'bg-[#135D66] text-white':'')} onClick={()=>onToggleMarker(key,contextMenu.verse.id)}><Icon size={16}/>{label}</button>)}
-              </div>
+              </div></details>
               {/* Scope switcher inside popup */}
               <div className="flex flex-wrap gap-1 mb-3">
                 {(
@@ -1191,48 +1309,19 @@ export function QuranView({
               </div>
 
               <div className="divide-y divide-[#C8A24E]/35">
-                {/* Bayan Option -> Toggles Smaller Attached Ranked Quotes Window */}
-                <button
-                  type="button"
-                  onClick={() => setBayanPopoverOpen((prev) => !prev)}
-                  aria-expanded={bayanPopoverOpen}
-                  className={`w-full min-h-[44px] px-2 flex items-center justify-between rounded-lg transition-colors cursor-pointer ${
-                    bayanPopoverOpen
-                      ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA]'
-                      : 'hover:bg-black/5 dark:hover:bg-white/5'
-                  }`}
-                >
-                  <span className="font-medium text-sm flex items-center gap-2">
-                    <span>البيان</span>
-
-                  </span>
-                  <BookMarked className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
-                </button>
-
                 <button
                   type="button"
                   onClick={() => handleListenFromMenu(contextMenu)}
                   className="w-full min-h-[44px] px-2 flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
                 >
-                  <span className="font-medium text-sm">استماع</span>
+                  <span className="font-medium text-sm">سماع الكلمة أو الآية</span>
                   <Volume2 className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleCopyFromMenu(contextMenu)}
-                  className="w-full min-h-[44px] px-2 flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-                >
-                  <span className="font-medium text-sm">نسخ</span>
-                  <Copy className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
                     const loc = buildLocationFromTarget(contextMenu, scopeChoice);
-                    setContextMenu(null);
-                    setBayanPopoverOpen(false);
                     onOpenNoteModal(loc, contextMenu.range?.text??contextMenu.verse.text);
                   }}
                   className="w-full min-h-[44px] px-2 flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
@@ -1245,8 +1334,6 @@ export function QuranView({
                   type="button"
                   onClick={() => {
                     const loc = buildLocationFromTarget(contextMenu, scopeChoice);
-                    setContextMenu(null);
-                    setBayanPopoverOpen(false);
                     onOpenRecordingModal(loc);
                   }}
                   className="w-full min-h-[44px] px-2 flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
@@ -1255,6 +1342,34 @@ export function QuranView({
                   <Mic className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setBayanPopoverOpen((prev) => !prev)}
+                  aria-expanded={bayanPopoverOpen}
+                  className={`w-full min-h-[44px] px-2 flex items-center justify-between rounded-lg transition-colors cursor-pointer ${
+                    bayanPopoverOpen
+                      ? 'bg-[#D7ECEE] dark:bg-[#17484F] text-[#0E4A52] dark:text-[#EAF9FA]'
+                      : 'hover:bg-black/5 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <span className="font-medium text-sm flex items-center gap-2">
+                    <span>البيان الحق للقرآن</span>
+
+                  </span>
+                  <BookMarked className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleCopyFromMenu(contextMenu)}
+                  className="w-full min-h-[44px] px-2 flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
+                >
+                  <span className="font-medium text-sm">نسخ</span>
+                  <Copy className="w-4 h-4 text-[#135D66] dark:text-[#68C7D2]" />
+                </button>
+
+                <button type="button" className="noon-reader-option" onClick={()=>{onGoToHifz(contextMenu.verse);setContextMenu(null);}}><span>تسميع هذه الآية</span><Mic size={16}/></button>
+                <details className="noon-advanced-menu"><summary>خيارات القراءة الأخرى</summary>
                 <button type="button" className="noon-reader-option" onClick={()=>{setContextMenu(null);setBayanPopoverOpen(false);setIndexOpen(true);}}><span>الفهرس والسور والأجزاء</span><List size={16}/></button>
                 <button type="button" className="noon-reader-option" onClick={()=>{setContextMenu(null);setBayanPopoverOpen(false);onOpenReadingSettings();}}><span>إعدادات القراءة</span></button>
                 {pageMode&&<button type="button" className="noon-reader-option" onClick={()=>{setFullPage(v=>!v);setContextMenu(null);setBayanPopoverOpen(false);}}>{fullPage?'خروج من ملء الشاشة':'ملء الشاشة'}</button>}
@@ -1284,7 +1399,7 @@ export function QuranView({
                 ))}
               </div>
             )}
-          </footer></details>
+          </footer></details></details>
               </div>
             </div>
 
