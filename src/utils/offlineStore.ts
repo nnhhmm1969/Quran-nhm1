@@ -82,7 +82,7 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
 
 export const DEFAULT_SETTINGS: AppSettings = {
   autoFit:true,pageTurnAnimation:true,quranWeight:0,
-  hifzDailyVerses:10, hifzDailyMinutes:15, hifzFontSize:23, hifzHideText:true, hifzRepeats:3,
+  hifzDailyVerses:10, hifzDailyMinutes:15, hifzFontSize:23, hifzHideText:true, hifzRepeats:1,
   digitalTwoPages:false,
   mushafTwoPages:true,
   digitalSpreadSize:16,
@@ -140,6 +140,8 @@ export function saveLocalJson<T>(key: string, value: T): void {
 export function loadSettings(): AppSettings {
   const settings={ ...DEFAULT_SETTINGS, ...loadLocalJson<Partial<AppSettings>>(KEYS.SETTINGS, {}) };
   if(!loadLocalJson('qk_size_16_10_migration',false)){settings.fontSize=16;settings.mushafFontSize=16;settings.digitalSpreadSize=16;settings.mushafSpreadSize=10;saveLocalJson(KEYS.SETTINGS,settings);saveLocalJson('qk_size_16_10_migration',true);}
+  // Migrate the previous default once, retaining other user-selected repeat counts.
+  if(!loadLocalJson('qk_hifz_repeat_one_migration',false)){if(settings.hifzRepeats===3)settings.hifzRepeats=1;saveLocalJson(KEYS.SETTINGS,settings);saveLocalJson('qk_hifz_repeat_one_migration',true);}
   return settings;
 }
 

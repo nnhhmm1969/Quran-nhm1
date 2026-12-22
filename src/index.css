@@ -455,3 +455,14 @@
 .noon-reader-shell .noon-digital-reader .noon-surah-heading{background:var(--qk-surah-panel,transparent) url('/assets/madinah-surah-cartouche.webp') center/100% 100% no-repeat;border:0;border-radius:0;min-height:32px;padding:5px 12%;text-align:center}
 .qk-app .noon-reader-dropdown .noon-reader-option{gap:8px;justify-content:flex-start}
 .qk-app .noon-reader-dropdown .noon-reader-option svg{flex-shrink:0;color:#135d66}
+
+/* Honest, visible microphone lifecycle states in the recitation center. */
+.qk-mic-wrap[data-mic-state="checking"] .qk-mic{background:#9c7839;box-shadow:0 0 0 6px #f2e5c7}
+.qk-mic-wrap[data-mic-state="listening"] .qk-mic{background:#b13943;animation:qk-mic-listening 1.4s ease-in-out infinite}
+.qk-mic-wrap[data-mic-state="error"] .qk-mic-status{border-color:#aa5656;background:#fff0ed;color:#7e2e33}
+.qk-mic-status{width:100%;text-align:center;border:1px solid #8bb4b9;border-radius:10px;padding:9px;background:#e5f2f3;color:#174d54;font-size:.9rem;line-height:1.6}
+.qk-mic-fallback{width:100%;display:grid;gap:8px;padding:10px;border:1px solid #c8a24e;border-radius:10px;font-size:.85rem;line-height:1.6}
+.dark .qk-mic-status{background:#203e42;color:#cdf0f1}
+.dark .qk-mic-wrap[data-mic-state="error"] .qk-mic-status{background:#48292c;color:#ffe3dc}
+@keyframes qk-mic-listening{0%,100%{box-shadow:0 0 0 5px #e9b8b9}50%{box-shadow:0 0 0 11px #f2dcd9}}
+@media(prefers-reduced-motion:reduce){.qk-mic-wrap[data-mic-state="listening"] .qk-mic{animation:none}}
