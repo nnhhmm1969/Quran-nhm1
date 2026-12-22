@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {nextTrack,wholeSurahUrl,formatAudioTime} from './audioLibraryModel';
+test('playlist supports previous, next, single repeat and wrap without inventing tracks',()=>{assert.equal(nextTrack([2,4,7],4,'off'),7);assert.equal(nextTrack([2,4,7],7,'off'),null);assert.equal(nextTrack([2,4,7],7,'all'),2);assert.equal(nextTrack([2,4,7],4,'one'),4);assert.equal(nextTrack([2,4,7],4,'one',-1),2);});
+test('surah URL excludes ayah templates and non-HTTPS sources',()=>{assert.equal(wholeSurahUrl({id:'x',name:'x',surahAudioUrlTemplate:'https://example.org/{surah3}.mp3'},3),'https://example.org/003.mp3');assert.equal(wholeSurahUrl({id:'x',name:'x',audioUrlTemplate:'https://example.org/{surah3}{ayah3}.mp3'},3),null);assert.equal(wholeSurahUrl({id:'x',name:'x',surahAudioUrlTemplate:'http://example.org/{surah}.mp3'},3),null);assert.equal(formatAudioTime(3665),'1:01:05');});

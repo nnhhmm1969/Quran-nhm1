@@ -1,4 +1,5 @@
 import {BayanEncyclopedia,BAYAN_ENCYCLOPEDIA_TITLE} from './BayanEncyclopedia';
+import {useBackLayer} from '../utils/backNavigation';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {getStatementSources,getCorpusPages,corpusPdfUrl} from '../utils/bayanCorpus';
 import {saveLocalJson,loadLocalJson} from '../utils/offlineStore';
@@ -13,6 +14,7 @@ async function writeRecording(value:Saved|string){const d=await db();return new 
 function RecordingAudio({blob}:{blob:Blob}){const [url,setUrl]=useState('');useEffect(()=>{const u=URL.createObjectURL(blob);setUrl(u);return()=>URL.revokeObjectURL(u)},[blob]);return <audio controls src={url} className="w-full"/>}
 export function BayanLibrary({onOpenPdf,onSearch,onSettings}:{onOpenPdf:(id:string,page:number)=>void;onSearch:()=>void;onSettings:()=>void}){
  const [view,setView]=useState(''),[sources,setSources]=useState<Source[]>([]),[year,setYear]=useState(0),[topic,setTopic]=useState(0),[query,setQuery]=useState(''),[limit,setLimit]=useState(50),[reading,setReading]=useState<Source|null>(null),[text,setText]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState<Saved[]>([]),[recording,setRecording]=useState(false),[favorites,setFavorites]=useState<string[]>(()=>loadLocalJson('qk_bayan_fav',[])),[last,setLast]=useState<Source|null>(()=>loadLocalJson('qk_bayan_last',null));
+ useBackLayer(!!(reading||view),45,()=>{if(recording){recorder.current?.stop();}else if(reading)setReading(null);else setView('');});
  const recorder=useRef<MediaRecorder|null>(null);const stream=useRef<MediaStream|null>(null);const mounted=useRef(true);
  useEffect(()=>{mounted.current=true;getStatementSources().then(setSources).catch(()=>setStatus('تعذر تحميل الفهرس. حاول الاتصال بالإنترنت.'));recordings().then(setSaved).catch(()=>{});return()=>{mounted.current=false;if(recorder.current?.state==='recording')recorder.current.stop();stream.current?.getTracks().forEach(t=>t.stop())}},[]);
  const key=(s:Source)=>s.y+':'+s.t+':'+(s.p?.[0]??0);

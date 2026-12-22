@@ -73,9 +73,9 @@ export async function searchCorpus(query:string,mode:'literal'|'partial'|'smart'
   const doc=docs[k]; const pages=await getCorpusPages(doc.year);
   pages.forEach((p,i)=>{
    const n=normalizeArabicLoose(p.t);const exact=(' '+n+' ').includes(' '+needle+' ');const partial=n.includes(needle);
-   const matched=tokens.filter(t=>n.includes(t)).length;
-   if(mode==='literal'?!exact:mode==='partial'?!partial:!exact&&(!tokens.length||matched<Math.max(1,Math.ceil(tokens.length*.6))))return;
-   const score=(exact?100:0)+matched*10+(matched===tokens.length?10:0);
+   const matched=tokens.filter(t=>{const stem=t.length>=5?t.replace(/^(?:وال|بال|فال|كال|لل|ال)/,'').replace(/(?:ات|ون|ين|هما|هم|ها)$/,''):t;return n.includes(t)||(mode==='smart'&&stem.length>=3&&n.includes(stem));}).length;
+   if(mode==='literal'?!exact:mode==='partial'?!partial:!partial&&(!tokens.length||matched<Math.max(1,Math.ceil(tokens.length*.6))))return;
+   const score=(exact?100:partial?70:0)+matched*10+(matched===tokens.length?10:0);
    hits.push({pdfId:doc.id,title:doc.title,pageNumber:i+1,excerpt:excerpt(p.t,tokens.length?tokens:[needle]),score,refs:p.r,sourceUrl:p.u[0]});
   });
   hits.sort((a,b)=>b.score-a.score);hits.splice(limit);
@@ -99,7 +99,7 @@ export async function corpusVerseIds(surah:number){
 export async function downloadCorpus(includePdfs:boolean,onProgress:(done:number,total:number)=>void){
  const docs=await getCorpusManifest();if(typeof caches==='undefined')throw new Error('المتصفح لا يدعم التخزين المحلي.');
  const cache=await caches.open(BAYAN_CACHE);
- const names=['manifest.json','verse-links.json.gz','verse-statements-v2.json.gz',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?[...docs.map(d=>d.fileName),...encyclopediaVolumes.map(v=>v.file)]:[])];
+ const names=['manifest.json','verse-links.json.gz','verse-statements-v2.json.gz','encyclopedia/catalog.json','encyclopedia/exact-2005.json','encyclopedia/exact-2006.json',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?[...docs.map(d=>d.fileName),...encyclopediaVolumes.map(v=>v.file)]:[])];
  for(let i=0;i<names.length;i++){
   await cachedFetch(names[i]);
   if(!(await cache.match(BASE+names[i])))throw new Error('تعذر حفظ كل الملفات. تأكد من مساحة التخزين.');

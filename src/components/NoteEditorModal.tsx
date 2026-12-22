@@ -30,6 +30,8 @@ export function NoteEditorModal({
   const [juz, setJuz] = useState<number>(initialLocation.juz ?? getJuzForVerse(initialLocation.surah, initialLocation.ayah ?? 1));
   const [wordText, setWordText] = useState<string>(initialLocation.wordText ?? '');
   const [letterText, setLetterText] = useState<string>(initialLocation.letterText ?? '');
+  const [topics,setTopics]=useState('');
+  const [linked,setLinked]=useState('');
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [hasReminder, setHasReminder] = useState(false);
@@ -48,7 +50,7 @@ export function NoteEditorModal({
     setJuz(loc.juz ?? getJuzForVerse(loc.surah, loc.ayah ?? 1));
     setWordText(loc.wordText ?? '');
     setLetterText(loc.letterText ?? '');
-    setTitle(initialNote?.title ?? '');
+    setTitle(initialNote?.title ?? '');setTopics(initialNote?.topics?.join('، ')??'');setLinked(initialNote?.linkedVerses?.join('، ')??'');
     setText(initialNote?.text ?? '');
     setHasReminder(Boolean(initialNote?.reminderAt || initialNote?.kind === 'reminder'));
     setReminderAt(initialNote?.reminderAt ?? '');
@@ -116,6 +118,8 @@ export function NoteEditorModal({
         id: initialNote?.id ?? `note_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         kind,
         title: title.trim() || undefined,
+        topics:topics.split(/[,،]/).map(t=>t.trim()).filter(Boolean).slice(0,20),
+        linkedVerses:linked.split(/[,،\s]+/).map(x=>x.replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))).filter(x=>{const [s,a]=x.split(':').map(Number);return /^\d+:\d+$/.test(x)&&a>=1&&a<=(getSurahMeta(s)?.ayahCount??0);}).slice(0,50),
         text: text.trim() || (hasReminder ? 'تذكير بالقراءة والمراجعة' : ''),
         audioDataUrl: initialNote?.audioDataUrl,
         audioDurationSec: initialNote?.audioDurationSec,
@@ -135,14 +139,14 @@ export function NoteEditorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      className="qk-dialog-overlay fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
       role="dialog"
       aria-modal="true"
       aria-label={initialNote ? 'تعديل الملاحظة' : 'ملاحظة أو تذكرة'}
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[#F7F1E2] dark:bg-[#132427] border-2 border-[#C8A24E] shadow-2xl p-5 text-[#1A292B] dark:text-[#F1EAE0]"
+        className="qk-dialog-card w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-[#F7F1E2] dark:bg-[#132427] border-2 border-[#C8A24E] shadow-2xl p-5 text-[#1A292B] dark:text-[#F1EAE0]"
       >
         <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#C8A24E]/40">
           <div className="flex items-center gap-2">
@@ -326,6 +330,8 @@ export function NoteEditorModal({
             className="w-full h-10 px-3 rounded-xl bg-white/85 dark:bg-[#0D1A1C] border border-[#C8A24E]/60 text-sm"
           />
           <button type="button" className="noon-action" onClick={()=>setText(t=>[t,loadLocalJson("qk_internal_clipboard","")].filter(Boolean).join("\n"))}>لصق من حافظة التطبيق</button>
+          <label className="block text-sm">موضوعات التدبر (افصل بينها بفاصلة)<input className="w-full border rounded-lg p-2" value={topics} onChange={e=>setTopics(e.target.value)} placeholder="الصبر، الدعاء"/></label>
+          <label className="block text-sm">آيات مرتبطة (رقم السورة:الآية)<input className="w-full border rounded-lg p-2" value={linked} onChange={e=>setLinked(e.target.value)} placeholder="٢:٢٥٥، ١٣:٢٨"/></label>
           <textarea
             rows={4}
             value={text}

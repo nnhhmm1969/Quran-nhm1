@@ -1,6 +1,8 @@
+import {matchesApprovedVerse} from './src/utils/tajweedSource';
 import 'dotenv/config';
 import {timingSafeEqual} from 'node:crypto';
 import express from 'express';
+import {createQuranFoundation} from './src/utils/quranFoundationServer';
 import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
@@ -418,6 +420,23 @@ async function startServer() {
     next();
   });
   app.use(express.json({ limit: '150mb' }));
+  const foundation=createQuranFoundation(process.env);
+  app.get('/api/ai/status',(_req,res)=>res.json({configured:!!process.env.GEMINI_API_KEY}));
+  app.get('/api/quran-foundation/status',(_req,res)=>res.json({configured:foundation.configured,environment:foundation.environment}));
+  app.get('/api/quran-foundation/chapters',async(_req,res)=>{if(!foundation.configured)return res.status(503).json({error:'لم تُفعّل بيانات الربط بعد'});try{res.json({chapters:await foundation.chapters()});}catch{res.status(502).json({error:'تعذّر الوصول إلى المصدر'});}});
+  app.get('/api/quran-foundation/recitations',async(_req,res)=>{if(!foundation.configured)return res.status(503).json({error:'لم تُفعّل بيانات الربط بعد'});try{res.json({recitations:await foundation.recitations()});}catch{res.status(502).json({error:'تعذّر الوصول إلى المصدر'});}});
+  app.get('/api/quran-foundation/tajweed/:chapter',async(req,res)=>{
+    const chapter=Number(req.params.chapter);if(!Number.isInteger(chapter)||chapter<1||chapter>114)return res.status(400).json({error:'رقم السورة غير صالح'});
+    if(!foundation.configured)return res.status(503).json({error:'لم تُفعّل بيانات الربط بعد'});
+    const approved=loadProjectQuran();if(approved.status!=='valid'||!approved.result)return res.status(503).json({error:'النص المحلي المعتمد غير متاح للتحقق'});
+    try{
+      const raw=await foundation.tajweedChapter(chapter);
+      const textById=new Map(approved.result.verses.filter(v=>v.surah===chapter).map(v=>[v.id,v.text]));
+      const verified=raw.filter(v=>textById.has(v.verseKey)&&matchesApprovedVerse(v.segments,textById.get(v.verseKey)!));
+      res.json({chapter,total:raw.length,matched:verified.length,verses:verified});
+    }catch{res.status(502).json({error:'تعذر جلب التجويد الموثق أو التحقق من بنيته'});}
+  });
+
 
   // 1. Quran Dataset Endpoint (Strict 114 Surahs + 6236 Ayahs check)
   app.get('/api/quran', (_req, res) => {

@@ -1,11 +1,12 @@
 {
-  "name": "Quran-nhm1",
-  "short_name": "Quran-nhm1",
+  "name": "Quran-nhm1 — التطوير",
+  "short_name": "Quran DEV",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "background_color": "#f7f1e2",
   "theme_color": "#135D66",
   "icons": [

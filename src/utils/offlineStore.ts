@@ -81,6 +81,8 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  autoFit:true,pageTurnAnimation:true,quranWeight:0,
+  hifzDailyVerses:10, hifzDailyMinutes:15, hifzFontSize:23, hifzHideText:true, hifzRepeats:1,
   digitalTwoPages:false,
   mushafTwoPages:true,
   digitalSpreadSize:16,
@@ -97,6 +99,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   forumOldestFirst: false,
   searchSemantic: true,
   aiShowSuggestions: true,
+  aiUseConnected: false,
   fontSize: 16,
   mushafFontSize: 16,
   paperStyle: "classic",
@@ -105,6 +108,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   darkMode: false,
   offlineEnabled: false,
   highlightWaqf: true,
+  showTajweed: true,
+  selectionHandleSize: 20,
   selectedReciterId: 'islam_sobhi',
 };
 
@@ -135,6 +140,8 @@ export function saveLocalJson<T>(key: string, value: T): void {
 export function loadSettings(): AppSettings {
   const settings={ ...DEFAULT_SETTINGS, ...loadLocalJson<Partial<AppSettings>>(KEYS.SETTINGS, {}) };
   if(!loadLocalJson('qk_size_16_10_migration',false)){settings.fontSize=16;settings.mushafFontSize=16;settings.digitalSpreadSize=16;settings.mushafSpreadSize=10;saveLocalJson(KEYS.SETTINGS,settings);saveLocalJson('qk_size_16_10_migration',true);}
+  // Migrate the previous default once, retaining other user-selected repeat counts.
+  if(!loadLocalJson('qk_hifz_repeat_one_migration',false)){if(settings.hifzRepeats===3)settings.hifzRepeats=1;saveLocalJson(KEYS.SETTINGS,settings);saveLocalJson('qk_hifz_repeat_one_migration',true);}
   return settings;
 }
 
@@ -189,4 +196,19 @@ export async function savePrivateNotes(notes:NoteItem[]):Promise<void>{
 }
 export async function loadPrivateNotes():Promise<NoteItem[]|null>{
  try{const db=await openDb();return await new Promise((resolve,reject)=>{const req=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).get("private-notes");req.onsuccess=()=>{db.close();resolve(Array.isArray(req.result)?req.result:null);};req.onerror=()=>{db.close();reject(req.error);};});}catch{return null;}
+}
+
+export async function listLocalAudioSurahs(reciterId:string):Promise<number[]>{
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readonly');const request=tx.objectStore(STORE_NAME).getAllKeys();request.onsuccess=()=>{db.close();const prefix='audio:'+reciterId+':';resolve(request.result.filter(k=>typeof k==='string'&&k.startsWith(prefix)).map(k=>Number(String(k).slice(prefix.length))).filter(n=>Number.isInteger(n)&&n>=1&&n<=114));};request.onerror=()=>{db.close();reject(request.error);};});
+}
+export async function deleteLocalAudio(reciterId:string,surah:number):Promise<void>{
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).delete('audio:'+reciterId+':'+surah);tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
+}
+
+// Annotations are separate from the approved Quran dataset, never written to it.
+export async function loadTajweedAnnotations():Promise<import('./tajweedDisplay').TajweedDataset>{
+ try{const db=await openDb();return await new Promise((resolve,reject)=>{const req=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).get('tajweed-annotations-v1');req.onsuccess=()=>{db.close();resolve(req.result??{});};req.onerror=()=>{db.close();reject(req.error);};});}catch{return {};}
+}
+export async function saveTajweedAnnotations(data:import('./tajweedDisplay').TajweedDataset):Promise<void>{
+ const db=await openDb();return await new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).put(data,'tajweed-annotations-v1');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
 }

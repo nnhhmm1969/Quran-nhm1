@@ -1,3 +1,7 @@
+import {BayanStatementReader} from './BayanStatementReader';
+import {getBayanCatalog,findBayanEntry,type BayanEntry} from '../utils/bayanReader';
+import {readPersonal,savePersonal,type BayanPersonal} from '../utils/bayanPersonal';
+import {useBackLayer} from '../utils/backNavigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, FileText, ExternalLink, Search } from 'lucide-react';
@@ -9,39 +13,11 @@ import { searchSelectionStatements, type ScopedBayanStatement, type BayanScopeQu
 const keyOf=(x:VerseStatement)=>x.year+':'+(x.sourceUrl||x.pages.join(','));
 
 function StatementReader({item,number,onBack}:{item:VerseStatement;number:number;onBack:()=>void}){
- const [pages,setPages]=useState<CorpusPage[]|null>(null),[error,setError]=useState(false),[at,setAt]=useState(0);
- const scroller=useRef<HTMLDivElement>(null);
- const orderedPages=item.allPages.length?item.allPages:item.pages;
- const pageNumber=orderedPages[at];
- useEffect(()=>{let cancelled=false;getCorpusPages(item.year).then(p=>{if(!cancelled)setPages(p)}).catch(()=>{if(!cancelled)setError(true)});return()=>{cancelled=true}},[item.year]);
- useEffect(()=>{scroller.current?.scrollTo({top:0});},[at]);
- const go=(i:number)=>setAt(Math.max(0,Math.min(orderedPages.length-1,i)));
- const firstMatch=orderedPages.findIndex(p=>item.pages.includes(p));
- return createPortal(<div dir="rtl" className="fixed inset-0 z-[100] bg-[#F6EFE0] dark:bg-[#0D1A1C] text-[#1A292B] dark:text-[#F1EAE0] flex flex-col" role="dialog" aria-modal="true" aria-label="قراءة البيان">
-  <header className="shrink-0 flex items-center gap-3 px-3 py-3 bg-[#FBF6E8] dark:bg-[#132427] border-b border-[#C8A24E]/70">
-   <button type="button" onClick={onBack} className="noon-action shrink-0 flex items-center gap-1"><ArrowRight size={19}/> رجوع</button>
-   <div className="min-w-0"><p className="text-xs text-[#675425] dark:text-[#E8D39B]">البيان رقم {toArabicDigits(number)} · عام {toArabicDigits(item.year)}</p><h2 className="font-display-ar font-bold text-sm leading-relaxed truncate" title={item.title}>{item.title}</h2></div>
-  </header>
-  <div ref={scroller} className="flex-1 overflow-y-auto p-4 sm:p-8 min-h-0">
-   <div className="max-w-3xl mx-auto rounded-xl bg-[#FBF6E8] dark:bg-[#132427] border border-[#C8A24E]/55 p-4 space-y-3">
-    <div className="text-xs flex flex-wrap items-center justify-between gap-2"><span>صفحة {toArabicDigits(pageNumber)} من الملف الأصلي</span><span>{item.pages.includes(pageNumber)?'تتضمن الآية المرتبطة':''}</span></div>
-    {!pages&&!error&&<p role="status">جاري فتح البيان…</p>}
-    {error&&<p role="alert">تعذّر فتح النص المحلي. نزّل ملفات البيان والفهارس عند الاتصال بالإنترنت.</p>}
-    {pages&&<p className="whitespace-pre-line text-base sm:text-lg leading-[2.05]">{pages[pageNumber-1]?.t||'لم يُستخرج نص لهذه الصفحة.'}</p>}
-   </div>
-  </div>
-  <footer className="shrink-0 bg-[#FBF6E8] dark:bg-[#132427] border-t border-[#C8A24E]/70 p-3 space-y-2">
-   <div className="flex justify-between items-center gap-2 max-w-3xl mx-auto">
-    <button type="button" disabled={at===0} onClick={()=>go(at-1)} className="noon-action flex items-center gap-1 disabled:opacity-40"><ChevronRight size={17}/>السابق</button>
-    <span className="text-xs">{toArabicDigits(at+1)} / {toArabicDigits(orderedPages.length)}</span>
-    <button type="button" disabled={at===orderedPages.length-1} onClick={()=>go(at+1)} className="noon-action flex items-center gap-1 disabled:opacity-40">التالي<ChevronLeft size={17}/></button>
-   </div>
-   <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
-    {firstMatch>=0&&at!==firstMatch&&<button type="button" onClick={()=>go(firstMatch)} className="underline">انتقل إلى موضع الآية</button>}
-    <a href={corpusPdfUrl('bayan-'+item.year,pageNumber)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline"><FileText size={13}/> PDF الأصلي</a>
-    {item.sourceUrl&&<a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline"><ExternalLink size={13}/>المصدر الأصلي</a>}
-   </div>
-  </footer>
+ const [catalog,setCatalog]=useState<BayanEntry[]>([]),[entry,setEntry]=useState<BayanEntry|null>(null),[personal,setPersonal]=useState(readPersonal),[error,setError]=useState(false);
+ useEffect(()=>{let alive=true;getBayanCatalog().then(c=>{if(!alive)return;setCatalog(c);const e=findBayanEntry(c,item.year,item.pages[0],item.sourceUrl);if(e)setEntry(e);else setError(true)}).catch(()=>{if(alive)setError(true)});return()=>{alive=false}},[item.year,item.sourceUrl]);
+ const update=(f:(p:BayanPersonal)=>BayanPersonal)=>setPersonal(p=>{const next=f(p);savePersonal(next);return next});
+ return createPortal(<div dir="rtl" className="qk-bayan-section bayan-portal" role="dialog" aria-modal="true" aria-label={'قراءة البيان '+number}>
+ {entry?<BayanStatementReader key={entry.id} entry={entry} entries={catalog} personal={personal} update={update} onBack={onBack} onOpen={setEntry} onAudio={()=>{}} initial={{id:entry.id,page:entry.verified?0:Math.max(0,entry.pages.indexOf(item.pages[0])),scroll:0}} onSettings={()=>window.dispatchEvent(new CustomEvent('qk-bayan-reader-settings'))}/>:<><button className="bayan-btn" onClick={onBack}><ArrowRight size={18}/>رجوع</button><p role="status">{error?'لم يُحدد البيان في الفهرس؛ افتح المصدر الأصلي.':'جاري تحميل البيان…'}</p>{error&&item.sourceUrl&&<a href={item.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a>}</>}
  </div>,document.body)
 }
 
@@ -56,7 +32,7 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
  const [visited,setVisited]=useState<string[]>(readVisited);
  const [last,setLast]=useState<string|null>(null);
  const [reader,setReader]=useState<{item:VerseStatement;number:number}|null>(null);
- const historyToken=useRef<string|null>(null);
+ useBackLayer(!!reader,110,()=>setReader(null));
  useEffect(()=>{
   let cancelled=false;let worker:Worker|undefined;
   setReady(false);setError(false);setItems([]);setFilter('');setVisible(12);setProgress({done:0,total:22});setVisited(readVisited());setLast(null);
@@ -73,22 +49,13 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
   }else searchSelectionStatements(query,(done,total)=>{if(!cancelled)setProgress({done,total});}).then(finish).catch(fail);
   return()=>{cancelled=true;worker?.terminate();};
  },[queryKey]);
- // The in-app reader is an overlay, not a navigation to another section. The list and ayah remain mounted.
- useEffect(()=>{
-  const onPop=()=>{if(historyToken.current&&history.state?.qkBayanReader!==historyToken.current){historyToken.current=null;setReader(null)}};
-  const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'&&historyToken.current){if(history.state?.qkBayanReader===historyToken.current)history.back();else{historyToken.current=null;setReader(null)}}};
-  window.addEventListener('popstate',onPop);window.addEventListener('keydown',onKey);
-  return()=>{window.removeEventListener('popstate',onPop);window.removeEventListener('keydown',onKey)};
- },[]);
  function open(item:VerseStatement,number:number){
   const key=keyOf(item);
   setVisited(prev=>{const next=prev.includes(key)?prev:[...prev,key];saveLocalJson('qk_bayan_read_scope_'+scopeKey,next);return next});
   setLast(key);
-  const token='bayan-'+Date.now()+'-'+number;historyToken.current=token;
-  try{history.pushState({...history.state,qkBayanReader:token},'',location.href)}catch{}
   setReader({item,number});
  }
- function back(){if(historyToken.current&&history.state?.qkBayanReader===historyToken.current){history.back()}else{historyToken.current=null;setReader(null)}}
+ function back(){setReader(null);}
  const displayed=useMemo(()=>{
   const q=stripDiacriticsForSearch(filter);
   const entries=items.map((item,i)=>({item,number:i+1}));

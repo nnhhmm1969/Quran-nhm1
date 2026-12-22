@@ -1,4 +1,6 @@
-export type SectionId = 'home' | 'quranHome' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search';
+export type SectionId = 'home' | 'quranHome' | 'quranTools' | 'quran' | 'mushaf' | 'bayan' | 'forum' | 'notes' | 'ai' | 'search' | 'hifz';
+
+export type SettingsScope = SectionId | 'audio';
 
 export type SelectionScope = 'letter' | 'word' | 'ayah' | 'surah' | 'juz';
 
@@ -29,6 +31,8 @@ export interface NoteItem {
   id: string;
   kind: 'note' | 'recording' | 'reminder';
   title?: string;
+  topics?: string[];
+  linkedVerses?: string[];
   text: string;
   audioDataUrl?: string;
   audioDurationSec?: number;
@@ -56,14 +60,19 @@ export interface ReciterConfig {
   surahAudioUrlTemplate?: string;
 }
 
-export type ThemeColors = { text?:string; background?:string; surface?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string };
+export type ThemeColors = { text?:string; background?:string; surface?:string; options?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string; paper?:string; ornament?:string; ornamentDetail?:string; surahPanel?:string; verseMarker?:string; selectionHandle?:string; selectionHighlight?:string };
 export interface AppSettings {
+  hifzDailyVerses: number;
+  hifzDailyMinutes: number;
+  hifzFontSize: number;
+  hifzHideText: boolean;
+  hifzRepeats: number;
   digitalTwoPages: boolean;
   mushafTwoPages: boolean;
   digitalSpreadSize: number;
   mushafSpreadSize: number;
   themeColors: ThemeColors;
-  sectionColors: Partial<Record<SectionId, ThemeColors>>;
+  sectionColors: Partial<Record<SettingsScope, ThemeColors>>;
 
   delegationWelcome: boolean;
   delegationTips: boolean;
@@ -74,6 +83,10 @@ export interface AppSettings {
   forumOldestFirst: boolean;
   searchSemantic: boolean;
   aiShowSuggestions: boolean;
+  aiUseConnected?: boolean;
+  autoFit?: boolean;
+  pageTurnAnimation?: boolean;
+  quranWeight?: number;
   fontSize: number;
   mushafFontSize: number;
   paperStyle: string;
@@ -83,6 +96,8 @@ export interface AppSettings {
   offlineEnabled: boolean;
   offlineDownloadedAt?: string;
   highlightWaqf: boolean;
+  showTajweed?: boolean;
+  selectionHandleSize: number;
   selectedReciterId: string;
 }
 

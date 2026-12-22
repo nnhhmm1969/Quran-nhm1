@@ -1,367 +1,224 @@
-import {InstallOfflinePanel} from './InstallOfflinePanel';
+import { stripDiacriticsForSearch } from '../utils/arabicText';
+import { loadLocalJson,saveLocalJson,loadTajweedAnnotations,saveTajweedAnnotations } from '../utils/offlineStore';
+import {validateTajweedDataset} from '../utils/tajweedDisplay';
+import type {QuranVerse} from '../utils/quranParser';
+import { PersonalBackupPanel } from './PersonalBackupPanel';
+import type {PersonalBackup} from '../utils/personalBackup';
+import { QuranFoundationSettings } from './QuranFoundationSettings';
+import { InstallOfflinePanel } from './InstallOfflinePanel';
 import { ThemeSettings } from './ThemeSettings';
 import { DelegationSettings } from './DelegationWelcome';
 import { ReadingSizeControl } from './ReadingSizeControl';
-import {downloadCorpus} from '../utils/bayanCorpus';
+import { downloadCorpus } from '../utils/bayanCorpus';
 import { saveLocalAudio } from '../utils/offlineStore';
 import { SURAH_METADATA } from '../data/mushafMetadata';
-import { useState } from 'react';
-import {
-  Settings,
-  X,
-  Sun,
-  Moon,
-  Download,
-  WifiOff,
-  CheckCircle2,
-  Plus,
-  UserCheck,
-  Palette,
-} from 'lucide-react';
-import type { AppSettings, ReciterConfig, SectionId } from '../types';
-import { ColorPickerModal } from './ColorPickerModal';
+import { useEffect, useRef, useState, type ReactNode, type FormEvent } from 'react';
+import { Settings, X, Download, CheckCircle2, Plus, ChevronLeft } from 'lucide-react';
+import type { AppSettings, ReciterConfig, SettingsScope } from '../types';
 import { toArabicDigits } from '../utils/arabicText';
 
 interface SettingsModalProps {
-  open: boolean;
-  onManageBayan:()=>void;
-  scope: SectionId;
-  onScope: (scope: SectionId) => void;
-  onClose: () => void;
-  settings: AppSettings;
-  onUpdateSettings: (patch: Partial<AppSettings>) => void;
-  quranLoaded: boolean;
-  offlineDownloadedAt?: string;
-  downloadingOffline: boolean;
-  onDownloadOfflineContent: () => Promise<void>;
-  reciters: ReciterConfig[];
-  onRemoveReciter: (id:string)=>void;
-  onAddReciter: (reciter: Omit<ReciterConfig, 'id'>) => void;
+  verses:QuranVerse[]; open:boolean; onManageBayan:()=>void; scope:SettingsScope;
+  getPersonalBackup:()=>PersonalBackup; onRestorePersonalBackup:(data:PersonalBackup)=>Promise<void>;
+  onScope:(scope:SettingsScope)=>void; onClose:()=>void;
+  settings:AppSettings; onUpdateSettings:(patch:Partial<AppSettings>)=>void;
+  quranLoaded:boolean; offlineDownloadedAt?:string; downloadingOffline:boolean;
+  onDownloadOfflineContent:()=>Promise<void>;
+  reciters:ReciterConfig[]; onRemoveReciter:(id:string)=>void;
+  onAddReciter:(reciter:Omit<ReciterConfig,'id'>)=>void;
 }
 
-export function SettingsModal({
-  open,onManageBayan,
-  scope, onScope,
-  onClose,
-  settings,
-  onUpdateSettings,
-  quranLoaded,
-  offlineDownloadedAt,
-  downloadingOffline,
-  onDownloadOfflineContent,
-  reciters,
-  onAddReciter, onRemoveReciter,
-}: SettingsModalProps) {
+const labels:Record<SettingsScope,string>={
+  home:'الإعدادات العامة',quranHome:'إعدادات القرآن العظيم',quranTools:'إعدادات الأدوات المساعدة',quran:'إعدادات القرآن الرقمي',mushaf:'إعدادات المصحف الكريم',audio:'إعدادات القرآن بالصوت',
+  hifz:'إعدادات الحفظ والتسميع',bayan:'إعدادات البيان الحق للقرآن',forum:'إعدادات المنتدى',notes:'إعدادات الملاحظات',ai:'إعدادات الذكاء الاصطناعي',search:'إعدادات البحث'
+};
+const quranChildren:SettingsScope[]=['quran','mushaf','audio','hifz'];
+const otherSections:SettingsScope[]=['bayan','forum','notes','search','ai'];
+const panel='p-3 rounded-xl border border-[#C8A24E]/40 space-y-3';
+const field='w-full min-h-11 px-3 rounded-lg bg-white/80 dark:bg-[#0D1A1C] border border-[#C8A24E]/50';
+function Category({title,children,expanded=false}:{title:string;children:ReactNode;expanded?:boolean}){
+  return <details open={expanded||undefined} className="rounded-xl border border-[#C8A24E]/50 overflow-hidden">
+    <summary className="font-bold cursor-pointer px-3 py-3 min-h-12">{title}</summary>
+    <div className="p-3 pt-0 space-y-3">{children}</div>
+  </details>;
+}
+function Toggle({label,checked,onChange,disabled=false}:{label:string;checked:boolean;onChange:(v:boolean)=>void;disabled?:boolean}){
+ return <label className="flex items-center justify-between gap-3 min-h-11"><span>{label}</span><input type="checkbox" className="w-5 h-5 shrink-0 accent-[#135D66]" checked={checked} disabled={disabled} onChange={e=>onChange(e.target.checked)}/></label>;
+}
+
+export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRestorePersonalBackup,scope,onScope,onClose,settings,onUpdateSettings,quranLoaded,offlineDownloadedAt,downloadingOffline,onDownloadOfflineContent,reciters,onAddReciter,onRemoveReciter}:SettingsModalProps){
+  const [settingsQuery,setSettingsQuery]=useState('');
+  const [searchMode,setSearchMode]=useState<'exact'|'partial'|'smart'>('smart');
+  const [profileName,setProfileName]=useState('');
+  const [profiles,setProfiles]=useState<{name:string;patch:Partial<AppSettings>}[]>(()=>loadLocalJson('qk_reading_profiles',[]));
+  const [tajweedStatus,setTajweedStatus]=useState('');
+  const saveProfile=()=>{if(!profileName.trim())return;const {autoFit,pageTurnAnimation,quranWeight,fontSize,mushafFontSize,digitalSpreadSize,mushafSpreadSize,digitalTwoPages,mushafTwoPages,darkMode,themeColors,sectionColors,fontColor,divineColor,paperStyle,showTajweed}=settings;
+    const next=[...profiles.filter(p=>p.name!==profileName.trim()),{name:profileName.trim(),patch:{autoFit,pageTurnAnimation,quranWeight,fontSize,mushafFontSize,digitalSpreadSize,mushafSpreadSize,digitalTwoPages,mushafTwoPages,darkMode,themeColors,sectionColors,fontColor,divineColor,paperStyle,showTajweed}}];setProfiles(next);saveLocalJson('qk_reading_profiles',next);setProfileName('');};
+  const importTajweed=async(file:File)=>{try{if(file.size>30*1024*1024)throw Error('الملف كبير جدًا');const {data,rejected}=validateTajweedDataset(JSON.parse(await file.text()),verses);if(!Object.keys(data).length)throw Error('لم يتطابق النص المستورد حرفًا وحركة');await saveTajweedAnnotations({...await loadTajweedAnnotations(),...data});setTajweedStatus('تم حفظ '+Object.keys(data).length+' آية مطابقة؛ رُفضت '+rejected+' آية. أعد فتح القراءة.');}catch(e){setTajweedStatus(e instanceof Error?e.message:'تعذر الاستيراد');}};
+  const scroller=useRef<HTMLDivElement>(null);
   const [localSurah,setLocalSurah]=useState(1);
-  const [audioStatus,setAudioStatus]=useState("");
+  const [audioStatus,setAudioStatus]=useState('');
+  const [ownerStatus,setOwnerStatus]=useState('');
   const [bayanDownloading,setBayanDownloading]=useState(false);
-  const [bayanStatus,setBayanStatus]=useState("");
-  async function saveBayan(pdf:boolean){setBayanDownloading(true);try{await downloadCorpus(pdf,(n,t)=>setBayanStatus(n+" / "+t));setBayanStatus("تم الحفظ للاستخدام دون إنترنت.");}catch(e){setBayanStatus(e instanceof Error?e.message:"تعذر التنزيل");}finally{setBayanDownloading(false);}}
-  const [colorPickerOpen, setColorPickerOpen] = useState(false);
-  const [showAddReciter, setShowAddReciter] = useState(false);
-  const [newReciterName, setNewReciterName] = useState('');
-  const [newReciterTemplate, setNewReciterTemplate] = useState('');
-
-  if (!open) return null;
+  const [bayanStatus,setBayanStatus]=useState('');
+  const [showAddReciter,setShowAddReciter]=useState(false);
+  const [newReciterName,setNewReciterName]=useState('');
+  const [newReciterTemplate,setNewReciterTemplate]=useState('');
+  useEffect(()=>{if(open)scroller.current?.scrollTo({top:0});},[scope,open]);
+  async function saveBayan(pdf:boolean){
+    setBayanDownloading(true);try{await downloadCorpus(pdf,(n,t)=>setBayanStatus(n+' / '+t));setBayanStatus('تم الحفظ للاستخدام دون إنترنت.');}
+    catch(e){setBayanStatus(e instanceof Error?e.message:'تعذر التنزيل');}finally{setBayanDownloading(false);}
+  }
+  function createReciter(e:FormEvent){
+    e.preventDefault();if(!newReciterName.trim())return;
+    onAddReciter({name:newReciterName.trim(),audioUrlTemplate:newReciterTemplate.trim()||undefined});
+    setNewReciterName('');setNewReciterTemplate('');setShowAddReciter(false);
+  }
+  if(!open)return null;
   const general=scope==='home';
-  const reading=['quranHome','quran','mushaf'].includes(scope);
-  const labels:Record<SectionId,string>={home:'الإعدادات العامة',quranHome:'إعدادات القرآن العظيم',quran:'إعدادات القرآن',mushaf:'إعدادات المصحف الكريم',bayan:'إعدادات البيان',forum:'إعدادات المنتدى',notes:'إعدادات الملاحظات',ai:'إعدادات الذكاء الاصطناعي',search:'إعدادات البحث'};
+  const child=quranChildren.includes(scope);
+  const catalog:[SettingsScope,string,string][]=[
+   ['home','المظهر والواجهة','لون خلفية الخيارات الأزرار خط التطبيق الوضع الليلي حجم الخط'],['home','تثبيت التطبيق والعمل دون إنترنت','تنزيل التخزين حفظ البيانات تحميل شبكة'],['home','نقل البيانات الشخصية بين الأجهزة','نسخ احتياطي استعادة تسجيلات ملاحظات'],['home','الوفد المكرمين والإشعارات','تنبيهات صوت نص الترحيب'],
+   ['quranHome','مؤشر تحديد النص','تحديد نسخ حجم المؤشر'],['quranHome','النص القرآني والعلامات','التجويد سماكة الخط أرقام الآيات الوقف ألوان'],['quranHome','عرض القراءة والشاشة','ملاءمة تلقائي تقليب الصفحات حركة'],['quranHome','ملفات القراءة الشخصية','ملف نهاري ليلي حفظ قراءة كبيرة خط'],
+   ['quran','عرض القرآن الرقمي','حجم خط الصفحة الواحدة صفحتين تكبير'],['mushaf','عرض المصحف وتكبيره','صفحة صفحتين حجم خط ملء الشاشة'],['mushaf','ورقة المصحف والنقش','خلفية الورقة لون نقش اطار'],['audio','إدارة القراء','الصوت قارئ تلاوة اسلام صبحي'],['audio','ملفات التلاوة المحلية','الصوت تنزيل حفظ تلاوات'],['hifz','أهداف الحفظ والمراجعة','التسميع ميكروفون التكرار خط الحفظ'],['bayan','إعدادات البيان الحق للقرآن','ملف البيانات تحميل خط'],['notes','عرض الملاحظات والتسجيلات','التسجيل الصوتي التذكيرات'],['forum','عرض مواضيع المنتدى','الترتيب'],['search','طريقة البحث','مطابق جزئي ذكي'],['ai','المساعد الذكي','الذكاء الاصطناعي الخادم'],...Object.keys(labels).map(k=>[k as SettingsScope,'التحكم بالألوان','لون خلفية الخيارات الأزرار خط النص تظليل'] as [SettingsScope,string,string])];
+  const query=stripDiacriticsForSearch(settingsQuery);
+  const matches=query?catalog.filter(([sc,title,terms])=>{const t=stripDiacriticsForSearch(title+' '+terms+' '+labels[sc]);return searchMode==='exact'?(' '+t+' ').includes(' '+query+' '):searchMode==='partial'?t.includes(query):query.split(/\s+/).every(w=>t.includes(w));}):[];
+  function jumpSetting(sc:SettingsScope,title:string){setSettingsQuery('');onScope(sc);setTimeout(()=>{const summaries=Array.from(scroller.current?.querySelectorAll('summary')??[]);const hit=summaries.find(x=>x.textContent?.includes(title)) as HTMLElement|undefined;if(hit){(hit.parentElement as HTMLDetailsElement).open=true;hit.scrollIntoView({block:'start'});}else scroller.current?.scrollTo({top:0});},120);}
 
-
-  const handleCreateReciter = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newReciterName.trim()) return;
-    onAddReciter({
-      name: newReciterName.trim(),
-      audioUrlTemplate: newReciterTemplate.trim() || undefined,
-    });
-    setNewReciterName('');
-    setNewReciterTemplate('');
-    setShowAddReciter(false);
-  };
-
-  return (
-    <>
-      <div
-        className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
-        role="dialog"
-        aria-modal="true"
-        aria-label="الإعدادات"
-      >
-        <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-[#F7F1E2] dark:bg-[#132427] border-2 border-[#C8A24E] shadow-2xl p-5 text-[#1A292B] dark:text-[#F1EAE0]">
-          {/* Header */}
-          <div className="flex items-center justify-between pb-3 mb-5 border-b border-[#C8A24E]/40">
-            <div className="flex items-center gap-2.5">
-              <Settings className="w-5 h-5 text-[#135D66] dark:text-[#57B8C4]" />
-              <h2 className="text-xl font-bold font-display-ar">{labels[scope]}</h2>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="إغلاق الإعدادات"
-              className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="space-y-5">
-            <ThemeSettings scope={scope} settings={settings} onUpdate={onUpdateSettings}/>
-            {general ? <>
-              <InstallOfflinePanel downloadQuran={onDownloadOfflineContent} quranLoaded={quranLoaded}/>
-              <DelegationSettings settings={settings} onUpdate={onUpdateSettings}/>
-              <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط واجهة التطبيق: {toArabicDigits(settings.uiFontSize)}</label><input type="range" min={14} max={20} value={settings.uiFontSize} onChange={e=>onUpdateSettings({uiFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>
-            </> : <div className="flex items-center justify-between gap-2 text-sm"><span>الوضع الليلي وحجم الواجهة والتنزيل تتبع الإعدادات العامة.</span><button onClick={()=>onScope('home')} className="noon-action shrink-0">العامة</button></div>}
-            {reading && <>
-            {scope!=='mushaf'&&<div className="p-4 border rounded-xl"><label className="flex justify-between">عرض القرآن الرقمي صفحتين<input type="checkbox" checked={settings.digitalTwoPages} onChange={e=>onUpdateSettings({digitalTwoPages:e.target.checked})}/></label><ReadingSizeControl size={settings.digitalSpreadSize} onChange={digitalSpreadSize=>onUpdateSettings({digitalSpreadSize})} label="حجم خط الصفحتين في القرآن الرقمي"/></div>}
-            {scope!=='quran'&&<div className="p-4 border rounded-xl"><label className="flex justify-between">عرض المصحف صفحتين<input type="checkbox" checked={settings.mushafTwoPages} onChange={e=>onUpdateSettings({mushafTwoPages:e.target.checked})}/></label><ReadingSizeControl size={settings.mushafSpreadSize} onChange={mushafSpreadSize=>onUpdateSettings({mushafSpreadSize})} label="حجم خط الصفحتين في المصحف"/></div>}
-            {scope!=='mushaf'&&<div className="p-4 rounded-xl border border-[#C8A24E]/40"><ReadingSizeControl size={settings.fontSize} onChange={fontSize=>onUpdateSettings({fontSize})} label="حجم خط القرآن الرقمي (بكسل)"/></div>}
-            {scope!=='quran'&&<div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-3"><ReadingSizeControl size={settings.mushafFontSize} onChange={mushafFontSize=>onUpdateSettings({mushafFontSize})} label="حجم خط المصحف (بكسل)"/>
-              <label className="flex justify-between">زخرفة الورقة <select value={settings.paperStyle} onChange={e=>onUpdateSettings({paperStyle:e.target.value})}><option value="classic">ذهبية</option><option value="floral">مزخرفة</option><option value="plain">سادة</option></select></label>
-            </div>}
-            <div className="p-4 rounded-xl border border-[#C8A24E]/40"><label className="flex justify-between">لون أسماء الله <input type="color" value={settings.divineColor} onChange={e=>onUpdateSettings({divineColor:e.target.value})}/></label>
-            </div>
-            </>}
-            {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2"><label className="block font-semibold">حجم خط قراءة البيان: {toArabicDigits(settings.bayanFontSize)}</label><input aria-label="حجم خط البيان" type="range" min={14} max={32} value={settings.bayanFontSize} onChange={e=>onUpdateSettings({bayanFontSize:+e.target.value})} className="w-full accent-[#135D66]"/></div>}
-            {scope==='bayan'&&<div className="p-4 border rounded-xl space-y-2"><strong>البيان دون إنترنت</strong><button className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(false)}>تنزيل النصوص والفهارس</button><button className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(true)}>تنزيل مع ملفات PDF الأصلية</button>{bayanStatus&&<p role="status">{bayanStatus}</p>}</div>}
-            {scope==='bayan' && <div className="p-4 rounded-xl border border-[#C8A24E]/40 space-y-2">
-              <label className="font-semibold" htmlFor="bayan-owner-key">مفتاح إدارة البيان (للمالك فقط)</label>
-              <input id="bayan-owner-key" type="password" autoComplete="off" className="w-full border rounded p-2" defaultValue={sessionStorage.getItem("qk_bayan_admin_session")??""} onChange={e=>sessionStorage.setItem("qk_bayan_admin_session",e.target.value)} placeholder="مفتاح الإدارة الذي ضبطته على الخادم"/>
-              <button className="noon-action w-full" onClick={()=>{if(sessionStorage.getItem("qk_bayan_admin_session"))onManageBayan();else setAudioStatus("أدخل مفتاح الإدارة أولًا.");}}>إدارة مصادر البيان والقاعدة الثابتة</button>{audioStatus&&<p role="status">{audioStatus}</p>}<p className="text-xs">يبقى المفتاح في جلسة المتصفح الحالية، ولا يحفظ في المستودع.</p>
-            </div>}
-            {reading && <>
-            {/* 2. Font Color */}
-            <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 flex items-center justify-between gap-3">
-              <div>
-                <div className="font-semibold">لون خط القرآن</div>
-                <div className="text-xs text-[#5A6B6D] dark:text-[#A3B8BA] mt-0.5 font-mono" dir="ltr">
-                  {settings.fontColor}
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="w-9 h-9 rounded-xl border border-[#C8A24E]"
-                  style={{ backgroundColor: settings.fontColor }}
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  onClick={() => setColorPickerOpen(true)}
-                  className="px-4 h-10 rounded-xl bg-[#EBE1CA] dark:bg-[#1C3236] border border-[#C8A24E]/70 text-sm font-medium flex items-center gap-2 hover:bg-[#DFD2B4] dark:hover:bg-[#254045] transition-colors cursor-pointer"
-                >
-                  <Palette className="w-4 h-4 text-[#135D66] dark:text-[#57B8C4]" />
-                  <span>اختيار لون</span>
-                </button>
-              </div>
-            </div>
-
-            </>}
-            {general && <>
-            {/* 3. Night Mode */}
-            <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                {settings.darkMode ? (
-                  <Moon className="w-5 h-5 text-[#57B8C4]" />
-                ) : (
-                  <Sun className="w-5 h-5 text-[#B5892E]" />
-                )}
-                <span className="font-semibold">الوضع الليلي</span>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.darkMode}
-                aria-label="تبديل الوضع الليلي"
-                onClick={() => onUpdateSettings({ darkMode: !settings.darkMode })}
-                className={`relative w-14 h-8 rounded-full transition-colors cursor-pointer ${
-                  settings.darkMode ? 'bg-[#135D66]' : 'bg-[#D6CCB4]'
-                }`}
-              >
-                <span
-                  className={`absolute top-1 w-6 h-6 rounded-full bg-white shadow-sm transition-transform ${
-                    settings.darkMode ? 'left-1' : 'right-1'
-                  }`}
-                />
+  const sectionLink=(section:SettingsScope)=> <button key={section} type="button" onClick={()=>onScope(section)} className="noon-action w-full min-h-11 flex items-center justify-between gap-3 text-right"><span>{labels[section]}</span><ChevronLeft size={17}/></button>;
+  return <div className="qk-dialog-overlay fixed inset-0 z-[75] flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-4" role="dialog" aria-modal="true" aria-label={labels[scope]}>
+    <div className="qk-dialog-card w-full max-w-md max-h-[90dvh] flex flex-col rounded-2xl bg-[#F7F1E2] dark:bg-[#132427] border-2 border-[#C8A24E] shadow-2xl text-[#1A292B] dark:text-[#F1EAE0] overflow-hidden">
+      <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#C8A24E]/40 shrink-0">
+        <div className="flex items-center gap-2 min-w-0"><Settings className="w-5 h-5 text-[#135D66] dark:text-[#57B8C4] shrink-0"/><h2 className="text-lg font-bold font-display-ar">{labels[scope]}</h2></div>
+        <button type="button" onClick={onClose} aria-label="إغلاق الإعدادات" className="w-10 h-10 shrink-0 rounded-full grid place-items-center hover:bg-black/5 dark:hover:bg-white/10"><X size={20}/></button>
+      </header>
+      <div ref={scroller} className="p-4 overflow-y-auto overscroll-contain space-y-3" key="settings-scroll">
+        <div className="space-y-2"><input aria-label="البحث في الإعدادات" type="search" className={field} value={settingsQuery} onChange={e=>setSettingsQuery(e.target.value)} placeholder="ابحث في جميع الإعدادات…"/>{settingsQuery&&<><div className="flex gap-1">{([['exact','مطابق'],['partial','جزئي'],['smart','ذكي']] as const).map(([m,l])=><button key={m} className="noon-action flex-1" aria-pressed={searchMode===m} onClick={()=>setSearchMode(m)}>{l}</button>)}</div><p className="text-xs">{toArabicDigits(matches.length)} نتيجة</p>{matches.map(([sc,title],i)=><button key={sc+title+i} className="noon-action w-full text-right" onClick={()=>jumpSetting(sc,title)}>{title}<small className="block opacity-70">{labels[sc]}</small></button>)}</>}</div>
+        {!settingsQuery&&<>
+        {!general&&<nav aria-label="أقسام الإعدادات" className="flex gap-2 flex-wrap">
+          {child&&<button type="button" onClick={()=>onScope('quranHome')} className="noon-action text-sm">إعدادات القرآن العظيم</button>}
+          <button type="button" onClick={()=>onScope('home')} className="noon-action text-sm">الإعدادات العامة</button>
+        </nav>}
+        {general&&<>
+          <Category title="إعدادات الأقسام" expanded>
+            {sectionLink('quranHome')}{otherSections.map(sectionLink)}
+          </Category>
+          <Category title="المظهر والواجهة">
+            <Toggle label="الوضع الليلي" checked={settings.darkMode} onChange={darkMode=>onUpdateSettings({darkMode})}/>
+            <label className="block font-semibold">حجم خط واجهة التطبيق: {toArabicDigits(settings.uiFontSize)}
+              <input type="range" min={14} max={20} value={settings.uiFontSize} onChange={e=>onUpdateSettings({uiFontSize:+e.target.value})} className="block w-full accent-[#135D66]"/>
+            </label>
+            <ThemeSettings key={scope} scope={scope} settings={settings} onUpdate={onUpdateSettings}/>
+          </Category>
+          <Category title="تثبيت التطبيق والعمل دون إنترنت">
+            <InstallOfflinePanel downloadQuran={onDownloadOfflineContent} quranLoaded={quranLoaded}/>
+            <div className={panel}>
+              <Toggle label="القراءة دون إنترنت" checked={settings.offlineEnabled} disabled={!offlineDownloadedAt} onChange={offlineEnabled=>onUpdateSettings({offlineEnabled})}/>
+              <button type="button" disabled={!quranLoaded||downloadingOffline} onClick={onDownloadOfflineContent} className="noon-action w-full min-h-11 flex items-center justify-center gap-2 disabled:opacity-50">
+                {offlineDownloadedAt?<CheckCircle2 size={16}/>:<Download size={16}/>}
+                {downloadingOffline?'جاري التنزيل...':offlineDownloadedAt?'تحديث نص القرآن المحفوظ':'تنزيل نص القرآن والفهرس فقط'}
               </button>
+              <p className="text-sm opacity-80">{offlineDownloadedAt?'تم حفظ نص المصحف والفهرس محليًا.':'نزّل النص لتفعيل القراءة دون إنترنت.'}</p>
             </div>
+          </Category>
+          <Category title="نقل البيانات الشخصية بين الأجهزة"><PersonalBackupPanel getData={getPersonalBackup} onRestore={onRestorePersonalBackup}/></Category>
+          <Category title="الوفد المكرمين والإشعارات"><DelegationSettings settings={settings} onUpdate={onUpdateSettings}/></Category>
+        </>}
+        {(general||['quranHome','quran','mushaf'].includes(scope))&&<Category title="مؤشر تحديد النص">
+          <p className="text-sm">اضغط ثانية واحدة حتى يظهر المؤشر ويهتز الجهاز إن كان يدعم الاهتزاز.</p>
+          <label className="flex flex-wrap items-center justify-between gap-2">حجم مؤشري التحديد <output>{settings.selectionHandleSize??20} بكسل</output>
+            <input type="range" aria-label="حجم مؤشري التحديد" min={14} max={30} step={1} value={settings.selectionHandleSize??20} onChange={e=>onUpdateSettings({selectionHandleSize:Number(e.target.value)})} className="w-full accent-[#135D66]"/>
+          </label>
+        </Category>}
+        {scope==='quranHome'&&<>
+          <Category title="أقسام القرآن العظيم" expanded>{quranChildren.map(sectionLink)}</Category>
+          <Category title="النص القرآني والعلامات">
+            <label className="block">سماكة خط القرآن والأرقام <output>{settings.quranWeight??0}</output><input type="range" min={-2} max={3} step={1} value={settings.quranWeight??0} onChange={e=>onUpdateSettings({quranWeight:+e.target.value})} className="block w-full accent-[#135D66]"/></label>
+            <p className="font-quran text-2xl text-center" style={{WebkitTextStroke:Math.abs(settings.quranWeight??0)*.12+'px '+((settings.quranWeight??0)<0?'#f7f1e2':'currentColor')}}>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ١</p>
+            <Toggle label="ألوان التجويد (الغنة والمصدر المستورد)" checked={settings.showTajweed!==false} onChange={showTajweed=>onUpdateSettings({showTajweed})}/>
+            <Toggle label="إبراز علامات الوقف" checked={settings.highlightWaqf} onChange={highlightWaqf=>onUpdateSettings({highlightWaqf})}/>
+          </Category>
+          <Category title="عرض القراءة والشاشة">
+            <Toggle label="ملاءمة الصفحة للشاشة تلقائيًا" checked={settings.autoFit!==false} onChange={autoFit=>onUpdateSettings({autoFit})}/>
+            <Toggle label="حركة تقليب الورقة" checked={settings.pageTurnAnimation!==false} onChange={pageTurnAnimation=>onUpdateSettings({pageTurnAnimation})}/>
+          </Category>
+          <Category title="ملفات القراءة الشخصية">
+            <div className="grid grid-cols-2 gap-2"><button className="noon-action" onClick={()=>onUpdateSettings({darkMode:false,autoFit:true,quranWeight:0})}>نهاري</button><button className="noon-action" onClick={()=>onUpdateSettings({darkMode:true,autoFit:true,quranWeight:0})}>ليلي</button><button className="noon-action" onClick={()=>onUpdateSettings({autoFit:false,fontSize:34,digitalTwoPages:false})}>خط كبير</button><button className="noon-action" onClick={()=>onUpdateSettings({autoFit:true,hifzHideText:true,hifzFontSize:28})}>حفظ</button></div>
+            <input className={field} value={profileName} onChange={e=>setProfileName(e.target.value)} placeholder="اسم ملف القراءة"/><button className="noon-action w-full" disabled={!profileName.trim()} onClick={saveProfile}>حفظ الإعدادات الحالية</button>
+            {profiles.map(p=><div className="flex gap-2" key={p.name}><button className="noon-action flex-1" onClick={()=>onUpdateSettings(p.patch)}>{p.name}</button><button className="noon-action" onClick={()=>{const next=profiles.filter(x=>x!==p);setProfiles(next);saveLocalJson('qk_reading_profiles',next);}}>حذف</button></div>)}
+          </Category>
+          {import.meta.env.VITE_QURAN_DEVELOPER_MODE==='true'&&<><QuranFoundationSettings/><Category title="مصدر ألوان التجويد · المطور"><label className="noon-action block">استيراد ملف JSON مطابق للنص<input type="file" accept=".json,application/json" onChange={e=>{const f=e.target.files?.[0];if(f)void importTajweed(f);}}/></label><p role="status">{tajweedStatus}</p></Category></>}
 
-            </>}
-            {reading && <>
-            {/* 4. Highlight Waqf Marks */}
-            <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 flex items-center justify-between">
-              <div>
-                <div className="font-semibold">إبراز علامات الوقف</div>
-                <div className="text-xs text-[#5A6B6D] dark:text-[#A3B8BA]">
-                  تمييز علامات الوقف في النص العثماني بلون واضح
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={settings.highlightWaqf}
-                aria-label="إبراز علامات الوقف"
-                onClick={() => onUpdateSettings({ highlightWaqf: !settings.highlightWaqf })}
-                className={`relative w-14 h-8 rounded-full transition-colors cursor-pointer shrink-0 ${
-                  settings.highlightWaqf ? 'bg-[#135D66]' : 'bg-[#D6CCB4]'
-                }`}
-              >
-                <span
-                  className={`absolute top-1 w-6 h-6 rounded-full bg-white shadow-sm transition-transform ${
-                    settings.highlightWaqf ? 'left-1' : 'right-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            </>}
-            {general && <>
-            {/* 5. Offline Reading after Downloading Content */}
-            <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <WifiOff className="w-5 h-5 text-[#135D66] dark:text-[#57B8C4]" />
-                  <span className="font-semibold">القراءة دون إنترنت</span>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.offlineEnabled}
-                  disabled={!offlineDownloadedAt}
-                  aria-label="تفعيل القراءة دون إنترنت"
-                  onClick={() => onUpdateSettings({ offlineEnabled: !settings.offlineEnabled })}
-                  className={`relative w-14 h-8 rounded-full transition-colors cursor-pointer disabled:opacity-45 ${
-                    settings.offlineEnabled ? 'bg-[#135D66]' : 'bg-[#D6CCB4]'
-                  }`}
-                >
-                  <span
-                    className={`absolute top-1 w-6 h-6 rounded-full bg-white shadow-sm transition-transform ${
-                      settings.offlineEnabled ? 'left-1' : 'right-1'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <p className="text-xs text-[#5A6B6D] dark:text-[#A3B8BA] leading-relaxed">
-                {offlineDownloadedAt
-                  ? 'تم حفظ نص المصحف العثماني والفهرس محليًا للقراءة دون اتصال.'
-                  : 'نزّل المحتوى أولًا لحفظ المصحف كاملًا في المتصفح وتفعيل القراءة دون إنترنت.'}
-              </p>
-
-              <button
-                type="button"
-                disabled={!quranLoaded || downloadingOffline}
-                onClick={onDownloadOfflineContent}
-                className="w-full h-11 rounded-xl bg-[#135D66] hover:bg-[#0F4C54] disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                {offlineDownloadedAt ? (
-                  <CheckCircle2 className="w-4 h-4" />
-                ) : (
-                  <Download className="w-4 h-4" />
-                )}
-                <span>
-                  {downloadingOffline
-                    ? 'جاري تنزيل المحتوى...'
-                    : offlineDownloadedAt
-                    ? 'تحديث المحتوى المحفوظ دون إنترنت'
-                    : 'تنزيل المحتوى للقراءة دون إنترنت'}
-                </span>
-              </button>
-            </div>
-
-            </>}
-            {reading && <>
-            {/* 6. Default Reciter & Add Reciters */}
-            <div className="p-4 rounded-xl bg-white/55 dark:bg-[#0D1A1C]/70 border border-[#C8A24E]/40 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <UserCheck className="w-5 h-5 text-[#135D66] dark:text-[#57B8C4]" />
-                  <span className="font-semibold">القارئ الافتراضي</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAddReciter((v) => !v)}
-                  className="text-xs font-semibold text-[#135D66] dark:text-[#57B8C4] flex items-center gap-1 hover:underline cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>إضافة قارئ</span>
-                </button>
-              </div>
-
-              <select
-                value={settings.selectedReciterId}
-                onChange={(e) => onUpdateSettings({ selectedReciterId: e.target.value })}
-                aria-label="اختيار القارئ"
-                className="w-full h-11 px-3 rounded-xl bg-white/90 dark:bg-[#0D1A1C] border border-[#C8A24E]/60 text-sm focus:outline-none focus:ring-2 focus:ring-[#135D66]"
-              >
-                {reciters.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} {r.isDefault ? '(الافتراضي)' : ''}
-                  </option>
-                ))}
-              </select>
-
-              <div className="space-y-2">
-                <label>حفظ تلاوة من الجهاز للقارئ المختار</label>
-                <select className="w-full border rounded p-2" value={localSurah} onChange={e=>setLocalSurah(+e.target.value)}>{SURAH_METADATA.map(s=><option key={s.number} value={s.number}>{s.name}</option>)}</select>
-                <input type="file" accept="audio/*" aria-label="ملف التلاوة" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{await saveLocalAudio(settings.selectedReciterId,localSurah,file);setAudioStatus("تم حفظ الملف على الجهاز");}catch{setAudioStatus("تعذر حفظ الملف");}}}/>
-                {audioStatus&&<p role="status">{audioStatus}</p>}
-                {settings.selectedReciterId!=="islam_sobhi"&&<button className="noon-action" onClick={()=>onRemoveReciter(settings.selectedReciterId)}>إزالة القارئ من القائمة</button>}
-              </div>
-              {showAddReciter && (
-                <form onSubmit={handleCreateReciter} className="pt-2 space-y-2.5 border-t border-[#C8A24E]/30">
-                  <input
-                    type="text"
-                    value={newReciterName}
-                    onChange={(e) => setNewReciterName(e.target.value)}
-                    placeholder="اسم القارئ (مثال: محمد صديق المنشاوي)"
-                    required
-                    className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#0D1A1C] border border-[#C8A24E]/60 text-sm"
-                  />
-                  <input
-                    type="url"
-                    dir="ltr"
-                    value={newReciterTemplate}
-                    onChange={(e) => setNewReciterTemplate(e.target.value)}
-                    placeholder="قالب رابط الصوت الاختياري: https://.../{surah3}{ayah3}.mp3"
-                    className="w-full h-10 px-3 rounded-xl bg-white dark:bg-[#0D1A1C] border border-[#C8A24E]/60 text-xs font-mono"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      className="flex-1 h-9 rounded-lg bg-[#135D66] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      حفظ القارئ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddReciter(false)}
-                      className="px-4 h-9 rounded-lg bg-[#EBE1CA] dark:bg-[#1C3236] text-xs font-medium cursor-pointer"
-                    >
-                      إلغاء
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-            </>}
-            {scope==='notes'&&<label className="block p-4 rounded-xl border border-[#C8A24E]/40">عرض الملاحظات عند فتح القسم<select value={settings.notesDefaultFilter} onChange={e=>onUpdateSettings({notesDefaultFilter:e.target.value as AppSettings['notesDefaultFilter']})} className="w-full border rounded p-2 mt-2"><option value="all">الكل</option><option value="note">الملاحظات</option><option value="recording">التسجيلات</option><option value="reminder">التذكيرات</option></select></label>}
-            {scope==='forum'&&<label className="flex items-center justify-between p-4 rounded-xl border border-[#C8A24E]/40">عرض المواضيع الأقدم أولًا<input type="checkbox" checked={settings.forumOldestFirst} onChange={e=>onUpdateSettings({forumOldestFirst:e.target.checked})}/></label>}
-            {scope==='search'&&<label className="flex items-center justify-between gap-3 p-4 rounded-xl border border-[#C8A24E]/40">البحث الموضوعي عند توفر الخادم<input type="checkbox" checked={settings.searchSemantic} onChange={e=>onUpdateSettings({searchSemantic:e.target.checked})}/></label>}
-            {scope==='ai'&&<label className="flex items-center justify-between p-4 rounded-xl border border-[#C8A24E]/40">عرض الأسئلة المقترحة<input type="checkbox" checked={settings.aiShowSuggestions} onChange={e=>onUpdateSettings({aiShowSuggestions:e.target.checked})}/></label>}
-            {general&&<div className="space-y-2"><h3 className="font-bold">إعدادات الأقسام</h3>{(['quranHome','quran','mushaf','bayan','forum','notes','search','ai'] as SectionId[]).map(section=><button key={section} type="button" className="noon-action w-full text-right" onClick={()=>onScope(section)}>{labels[section]}</button>)}</div>}
-          </div>
-        </div>
+        </>}
+        {scope==='quran'&&<Category title="عرض القرآن الرقمي" expanded>
+            <Toggle label="ملاءمة الصفحة للشاشة تلقائيًا" checked={settings.autoFit!==false} onChange={autoFit=>onUpdateSettings({autoFit})}/>
+            <Toggle label="حركة تقليب الورقة" checked={settings.pageTurnAnimation!==false} onChange={pageTurnAnimation=>onUpdateSettings({pageTurnAnimation})}/>
+          <Toggle label="ألوان التجويد" checked={settings.showTajweed!==false} onChange={showTajweed=>onUpdateSettings({showTajweed})}/>
+          <Toggle label="عرض صفحتين" checked={settings.digitalTwoPages} onChange={digitalTwoPages=>onUpdateSettings({digitalTwoPages})}/>
+          <ReadingSizeControl size={settings.fontSize} onChange={fontSize=>onUpdateSettings({fontSize,autoFit:false})} label="حجم خط الصفحة الواحدة (بكسل)"/>
+          <ReadingSizeControl size={settings.digitalSpreadSize} onChange={digitalSpreadSize=>onUpdateSettings({digitalSpreadSize,autoFit:false})} label="حجم خط الصفحتين (بكسل)"/>
+        </Category>}
+        {scope==='mushaf'&&<>
+          <Category title="عرض المصحف وتكبيره" expanded>
+            <Toggle label="ملاءمة الصفحة للشاشة تلقائيًا" checked={settings.autoFit!==false} onChange={autoFit=>onUpdateSettings({autoFit})}/>
+            <Toggle label="حركة تقليب الورقة" checked={settings.pageTurnAnimation!==false} onChange={pageTurnAnimation=>onUpdateSettings({pageTurnAnimation})}/>
+            <Toggle label="ألوان التجويد" checked={settings.showTajweed!==false} onChange={showTajweed=>onUpdateSettings({showTajweed})}/>
+            <Toggle label="عرض صفحتين متقابلتين" checked={settings.mushafTwoPages} onChange={mushafTwoPages=>onUpdateSettings({mushafTwoPages})}/>
+            <ReadingSizeControl size={settings.mushafFontSize} onChange={mushafFontSize=>onUpdateSettings({mushafFontSize,autoFit:false})} label="تكبير المصحف (صفحة؛ 16 = 100٪)"/>
+            <ReadingSizeControl size={settings.mushafSpreadSize} onChange={mushafSpreadSize=>onUpdateSettings({mushafSpreadSize,autoFit:false})} label="تكبير المصحف (صفحتان؛ 10 = 100٪)"/>
+          </Category>
+          <Category title="ورقة المصحف والنقش" expanded>
+            <label className="block">نقش إطار المصحف
+              <select value={settings.paperStyle} onChange={e=>onUpdateSettings({paperStyle:e.target.value})} className={field}><option value="classic">نقش المدينة – الأزرق الأصلي</option><option value="floral">نقش المدينة – فيروزي</option><option value="royal">نقش المدينة – أزرق ملكي</option><option value="plain">بلا نقش</option></select>
+            </label>
+          </Category>
+        </>}
+        {scope==='audio'&&<>
+          <Category title="إدارة القراء" expanded>
+            <label className="block font-semibold">القارئ الافتراضي<select value={settings.selectedReciterId} onChange={e=>onUpdateSettings({selectedReciterId:e.target.value})} aria-label="اختيار القارئ" className={field}>{reciters.map(r=><option key={r.id} value={r.id}>{r.name} {r.isDefault?'(الافتراضي)':''}</option>)}</select></label>
+            <button type="button" className="noon-action w-full flex items-center justify-center gap-2" onClick={()=>setShowAddReciter(v=>!v)}><Plus size={17}/> إضافة قارئ</button>
+            {settings.selectedReciterId!=='islam_sobhi'&&<button type="button" className="noon-action w-full" onClick={()=>onRemoveReciter(settings.selectedReciterId)}>إزالة القارئ من القائمة</button>}
+            {showAddReciter&&<form onSubmit={createReciter} className="space-y-2">
+              <input required type="text" aria-label="اسم القارئ" value={newReciterName} onChange={e=>setNewReciterName(e.target.value)} placeholder="اسم القارئ" className={field}/>
+              <input type="url" aria-label="قالب رابط التلاوة" dir="ltr" value={newReciterTemplate} onChange={e=>setNewReciterTemplate(e.target.value)} placeholder="https://.../{surah3}{ayah3}.mp3" className={field}/>
+              <div className="flex gap-2"><button type="submit" className="noon-action flex-1">حفظ القارئ</button><button type="button" className="noon-action" onClick={()=>setShowAddReciter(false)}>إلغاء</button></div>
+            </form>}
+          </Category>
+          <Category title="ملفات التلاوة المحلية">
+            <label>السورة<select aria-label="السورة" className={field} value={localSurah} onChange={e=>setLocalSurah(+e.target.value)}>{SURAH_METADATA.map(s=><option key={s.number} value={s.number}>{s.name}</option>)}</select></label>
+            <label className="block">حفظ تلاوة من الجهاز للقارئ المختار
+              <input type="file" accept="audio/*" aria-label="ملف التلاوة" className="block w-full text-sm" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;try{await saveLocalAudio(settings.selectedReciterId,localSurah,file);setAudioStatus('تم حفظ الملف على الجهاز');}catch{setAudioStatus('تعذر حفظ الملف');}}}/>
+            </label>{audioStatus&&<p role="status">{audioStatus}</p>}
+          </Category>
+        </>}
+        {scope==='hifz'&&<>
+          <Category title="أهداف الحفظ والمراجعة" expanded>
+            <label className="flex justify-between items-center gap-2">هدف الآيات يوميًا <input aria-label="هدف الآيات يوميًا" type="number" min={1} max={100} value={settings.hifzDailyVerses} onChange={e=>onUpdateSettings({hifzDailyVerses:Math.max(1,Math.min(100,+e.target.value||1))})} className="w-20 min-h-10 border rounded p-1"/></label>
+            <label className="flex justify-between items-center gap-2">هدف الدقائق يوميًا <input aria-label="هدف الدقائق يوميًا" type="number" min={1} max={180} value={settings.hifzDailyMinutes} onChange={e=>onUpdateSettings({hifzDailyMinutes:Math.max(1,Math.min(180,+e.target.value||1))})} className="w-20 min-h-10 border rounded p-1"/></label>
+          </Category>
+          <Category title="خيارات التسميع">
+            <Toggle label="إخفاء النص عند بداية التسميع" checked={settings.hifzHideText} onChange={hifzHideText=>onUpdateSettings({hifzHideText})}/>
+            <label className="flex justify-between items-center gap-2">عدد مرات تكرار التلاوة <select value={settings.hifzRepeats} onChange={e=>onUpdateSettings({hifzRepeats:+e.target.value})}>{[1,2,3,5,7,10].map(n=><option key={n} value={n}>{toArabicDigits(n)}</option>)}</select></label>
+            <ReadingSizeControl size={settings.hifzFontSize} onChange={hifzFontSize=>onUpdateSettings({hifzFontSize})} label="حجم خط التسميع (بكسل)"/>
+          </Category>
+        </>}
+        {scope==='bayan'&&<>
+          <Category title="عرض البيانات" expanded><label className="block">حجم خط قراءة البيان: {toArabicDigits(settings.bayanFontSize)}<input aria-label="حجم خط البيان" type="range" min={14} max={32} value={settings.bayanFontSize} onChange={e=>onUpdateSettings({bayanFontSize:+e.target.value})} className="block w-full accent-[#135D66]"/></label></Category>
+          <Category title="البيان دون إنترنت"><button type="button" className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(false)}>تنزيل النصوص والفهارس</button><button type="button" className="noon-action w-full" disabled={bayanDownloading} onClick={()=>void saveBayan(true)}>تنزيل مع ملفات PDF الأصلية</button>{bayanStatus&&<p role="status">{bayanStatus}</p>}</Category>
+          <Category title="إدارة المصادر (للمالك فقط)">
+            <label className="block font-semibold" htmlFor="bayan-owner-key">مفتاح إدارة البيان</label>
+            <input id="bayan-owner-key" type="password" autoComplete="off" className={field} defaultValue={sessionStorage.getItem('qk_bayan_admin_session')??''} onChange={e=>sessionStorage.setItem('qk_bayan_admin_session',e.target.value)} placeholder="مفتاح الإدارة"/>
+            <button type="button" className="noon-action w-full" onClick={()=>{if(sessionStorage.getItem('qk_bayan_admin_session'))onManageBayan();else setOwnerStatus('أدخل مفتاح الإدارة أولًا.');}}>إدارة مصادر البيان والقاعدة الثابتة</button>
+            {ownerStatus&&<p role="status">{ownerStatus}</p>}<p className="text-sm opacity-80">يبقى المفتاح في جلسة المتصفح الحالية.</p>
+          </Category>
+        </>}
+        {scope==='notes'&&<Category title="عرض الملاحظات والتسجيلات" expanded><label className="block">التصفية عند فتح القسم<select value={settings.notesDefaultFilter} onChange={e=>onUpdateSettings({notesDefaultFilter:e.target.value as AppSettings['notesDefaultFilter']})} className={field}><option value="all">الكل</option><option value="note">الملاحظات</option><option value="recording">التسجيلات</option><option value="reminder">التذكيرات</option></select></label></Category>}
+        {scope==='forum'&&<Category title="عرض مواضيع المنتدى" expanded><Toggle label="عرض المواضيع الأقدم أولًا" checked={settings.forumOldestFirst} onChange={forumOldestFirst=>onUpdateSettings({forumOldestFirst})}/></Category>}
+        {scope==='search'&&<Category title="طريقة البحث" expanded><Toggle label="البحث الموضوعي عند توفر الخادم" checked={settings.searchSemantic} onChange={searchSemantic=>onUpdateSettings({searchSemantic})}/></Category>}
+        {scope==='ai'&&<Category title="المساعد الذكي" expanded><Toggle label="عرض الأسئلة المقترحة" checked={settings.aiShowSuggestions} onChange={aiShowSuggestions=>onUpdateSettings({aiShowSuggestions})}/><Toggle label="استخدام المساعد المتصل عند توفره" checked={!!settings.aiUseConnected} onChange={aiUseConnected=>onUpdateSettings({aiUseConnected})}/><p className="text-sm">عند التفعيل يُرسل السؤال إلى خادم المساعد لمعالجته من مصادر البيان، مع الرجوع للبحث المحلي إذا تعذّر الاتصال. لا تُرسل الملاحظات دون إذن.</p></Category>}
+        {!general&&<ThemeSettings key={scope} scope={scope} settings={settings} onUpdate={onUpdateSettings}/>}
+        </>}
       </div>
-
-      <ColorPickerModal
-        open={colorPickerOpen}
-        initialColor={settings.fontColor}
-        onConfirm={(hex) => {
-          onUpdateSettings({ fontColor: hex });
-          setColorPickerOpen(false);
-        }}
-        onCancel={() => setColorPickerOpen(false)}
-      />
-    </>
-  );
+    </div>
+  </div>;
 }

@@ -1,4 +1,5 @@
-import { BayanLibrary } from './BayanLibrary';
+import {useBackLayer} from '../utils/backNavigation';
+import { BayanWorkspace } from './BayanWorkspace';
 import { corpusPage, isCorpusPdf, corpusPdfUrl } from '../utils/bayanCorpus';
 import { BayanCorpusSearch } from './BayanCorpusSearch';
 import { useEffect, useMemo, useState } from 'react';
@@ -71,6 +72,7 @@ export function BayanView({
   // PDF Selection & Paginated Server Reader State
   const [readerOpen,setReaderOpen]=useState(!!focusedPdfTarget);
   const [searchOpen,setSearchOpen]=useState(false);
+  useBackLayer(adminMode||!!focusedLocation||!!(focusedPdfTarget&&!isCorpusPdf(focusedPdfTarget.pdfId)),40,()=>{if(readerOpen)setReaderOpen(false);else if(searchOpen)setSearchOpen(false);else onExitAdmin();});
   const [selectedPdfId, setSelectedPdfId] = useState<string>('');
   const [currentPageNum, setCurrentPageNum] = useState<number>(1);
   const [pageJumpInput, setPageJumpInput] = useState<string>('1');
@@ -295,9 +297,10 @@ export function BayanView({
     }
   };
 
+  if(!adminMode && (!focusedPdfTarget || isCorpusPdf(focusedPdfTarget.pdfId)) && !focusedLocation) return <BayanWorkspace focusedPdfTarget={focusedPdfTarget} onClearFocus={onClearFocus} onSettings={onSettings} onGoToMushaf={onGoToMushaf}/>;
   return (
     <section aria-label="البيان" className="space-y-5">
-      {!adminMode&&!readerOpen&&!searchOpen&&!focusedLocation&&<BayanLibrary onOpenPdf={(id,page)=>{setReaderOpen(true);setSelectedPdfId(id);setCurrentPageNum(page);setPageJumpInput(String(page));}} onSearch={()=>setSearchOpen(true)} onSettings={onSettings}/>}
+
       {!adminMode&&(readerOpen||searchOpen)&&<button className="noon-action" onClick={()=>{setReaderOpen(false);setSearchOpen(false);}}>رجوع إلى قسم البيان</button>}
       {adminMode&&<button className="noon-action" onClick={onExitAdmin}>إغلاق إدارة المصادر</button>}
       {(searchOpen||adminMode)&&<BayanCorpusSearch onOpenPdfPage={(id,page)=>{setReaderOpen(true);setSelectedPdfId(id);setCurrentPageNum(page);setPageJumpInput(String(page));setPdfPageSearch('');}} onGoToVerse={(s,a)=>onGoToMushaf(s,a)} canDownload={adminMode} />}
