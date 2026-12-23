@@ -1,6 +1,7 @@
+import {rankSmart} from '../utils/smartTextSearch';
 import {useBackLayer} from '../utils/backNavigation';
 import { useState, type FormEvent } from 'react';
-import { MessageCircle, MessagesSquare, Send, Users, ExternalLink } from 'lucide-react';
+import { MessageCircle, MessagesSquare, Send, Users, ExternalLink, Home, BookOpen, Activity, Clock, List, Bookmark, Languages, Building2, Settings } from 'lucide-react';
 
 type Reply = { id: string; author: string; text: string; time: string };
 type Post = {
@@ -60,13 +61,14 @@ function readPosts(): Post[] {
 function ForumDevelopment({oldestFirst=false}:{oldestFirst?:boolean}) {
   const [posts, setPosts] = useState(readPosts);
   const [filter, setFilter] = useState('الكل');
+  const [forumQuery,setForumQuery]=useState('');
   const [postBranch, setPostBranch] = useState('القرآن والتدبر');
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
-  const visible = posts.filter((post) => filter === 'الكل' || post.branch === filter); if(oldestFirst)visible.reverse();
+  const visible = rankSmart(posts.filter((post) => filter === 'الكل' || post.branch === filter),forumQuery,p=>p.title+' '+p.text+' '+p.author+' '+p.branch); if(oldestFirst)visible.reverse();
 
   function persist(next: Post[]) {
     try {
@@ -119,7 +121,7 @@ function ForumDevelopment({oldestFirst=false}:{oldestFirst?:boolean}) {
   }
 
   return (
-    <section aria-label="منتديات البشرى الإسلامية" className="forum-development space-y-5">
+    <section aria-label="منتديات البشرى الإسلامية" className="forum-development space-y-5"><input type="search" aria-label="البحث في المنتدى المحلي" placeholder="ابحث في المشاركات…" value={forumQuery} onChange={e=>setForumQuery(e.target.value)} className="bayan-input"/>{forumQuery&&<p>{visible.length} نتيجة</p>}
       <div className="rounded-3xl bg-gradient-to-l from-[#135D66] via-[#1B7580] to-[#C8A24E] p-[2px] shadow-md">
         <div className="rounded-[22px] bg-[#FBF6E8] dark:bg-[#132427] px-5 py-6 sm:px-7">
           <div className="flex items-start gap-4">
@@ -201,6 +203,7 @@ function ForumDevelopment({oldestFirst=false}:{oldestFirst?:boolean}) {
 }
 
 
+const forumIcons=[Home,BookOpen,Activity,MessagesSquare,Clock,List,MessageCircle,Bookmark,Languages];
 const forumLinks = [
  ['المنتدى الرئيسي','https://nasser-alyamani.org/'],['قسم البيانات','https://nasser-alyamani.org/forumdisplay.php?f=33'],
  ['تيار النشاط','https://nasser-alyamani.org/activity.php'],['المشاركات الجديدة','https://nasser-alyamani.org/search.php?contenttype=vBForum_Post&do=getnew'],
@@ -214,8 +217,8 @@ export function ForumView({oldestFirst=false,onOfflineBayan}:{oldestFirst?:boole
  if(development)return <section className="forum-actions space-y-3"><button className="noon-action" onClick={()=>setDevelopment(false)}>رجوع إلى المنتدى</button><ForumDevelopment oldestFirst={oldestFirst}/></section>;
  return <section aria-label="المنتدى" className="forum-screen"><div className="forum-cover-wrap"><img src="/assets/forum-cover.webp" alt="غلاف المنتدى المرفق" width={1536} height={459} className="forum-cover" /></div>
  <div className="forum-actions space-y-3">
- <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{forumLinks.map(([label,url])=><a key={url} href={url} target="_blank" rel="noopener noreferrer" onClick={()=>{const next={...saved,[url]:new Date().toISOString()};setSaved(next);try{localStorage.setItem('qk_forum_recent',JSON.stringify(next))}catch{}}} className="noon-action forum-link-pill"><span>{label}</span><ExternalLink size={18} aria-hidden="true"/></a>)}</div>
- <button className="noon-action forum-link-pill w-full justify-center" onClick={()=>setDevelopment(true)}>تطوير منتدانا</button>
+ <div className="forum-option-grid">{forumLinks.map(([label,url],i)=>{const Icon=forumIcons[i]??Building2;return <a key={url} href={url} target="_blank" rel="noopener noreferrer" onClick={()=>{const next={...saved,[url]:new Date().toISOString()};setSaved(next);try{localStorage.setItem('qk_forum_recent',JSON.stringify(next))}catch{}}} className="noon-action forum-link-pill"><Icon className="forum-option-icon" size={29} aria-hidden="true"/><span>{label}</span><ExternalLink size={15} aria-hidden="true" className="forum-external"/></a>})}</div>
+ <button className="noon-action forum-link-pill forum-development-entry" onClick={()=>setDevelopment(true)}><Settings size={25}/>تطوير منتدانا</button>
  <details className="forum-recent rounded-xl border border-[#C8A24E]/50 p-3"><summary>آخر الصفحات المفتوحة</summary>{Object.keys(saved).length===0?<p>لم تفتح صفحات بعد.</p>:forumLinks.filter(([,url])=>saved[url]).sort((a,b)=>saved[b[1]].localeCompare(saved[a[1]])).map(([label,url])=><a className="block underline p-2" href={url} target="_blank" rel="noreferrer" key={url}>{label} · {new Date(saved[url]).toLocaleString('ar-SA')}</a>)}<p className="text-sm opacity-75">تُحفظ الروابط محليًا، أما محتوى صفحات المنتدى الخارجية فيعتمد على ذاكرة المتصفح والاتصال.</p><button className="noon-action mt-2" onClick={onOfflineBayan}>قراءة البيان المحمّل دون إنترنت</button></details>
  </div></section>;
 }
