@@ -6,12 +6,12 @@ import {PAGE_STARTS,pageForIndex} from '../data/pageStarts';
 import {tokenizeAyahWords,toArabicDigits} from '../utils/arabicText';
 import type {QuranVerse} from '../utils/quranParser';
 import type {AppSettings,ReciterConfig} from '../types';
-import {dailyQueue,dueVerses,dayKey,streak,loadHifz,rateVerse,parseHifz,HIFZ_KEY,spokenPrefix,compareRecitation,type RecitationDifference,type Rating,type HifzData} from '../utils/hifz';
+import {dailyQueue,dueVerses,dayKey,streak,loadHifz,rateVerse,parseHifz,HIFZ_KEY,spokenPrefix,confirmedRecitation,compareRecitation,type RecitationDifference,type Rating,type HifzData} from '../utils/hifz';
 import {getRecording,makeRecordedTimeline,localSyncedAudio,downloadSyncedAudio,recordedAtTime} from '../utils/recordedSync';
 import {AyahMedallion} from './AyahMedallion';
 
 type Props={verses:QuranVerse[];settings:AppSettings;reciters:ReciterConfig[];initial?:string;initialTab?:'practice'|'review';onExit:()=>void;onSettings:()=>void;onRead:(v:QuranVerse)=>void;onRecord:(v:QuranVerse)=>void};
-type Speech={lang:string;processLocally?:boolean;interimResults:boolean;continuous:boolean;maxAlternatives?:number;onstart:(()=>void)|null;onaudiostart:(()=>void)|null;onresult:((e:any)=>void)|null;onerror:((e:any)=>void)|null;onend:(()=>void)|null;start:()=>void;abort:()=>void};
+type Speech={lang:string;processLocally?:boolean;interimResults:boolean;continuous:boolean;maxAlternatives?:number;onstart:(()=>void)|null;onaudiostart:(()=>void)|null;onspeechstart:(()=>void)|null;onspeechend:(()=>void)|null;onresult:((e:any)=>void)|null;onerror:((e:any)=>void)|null;onend:(()=>void)|null;start:()=>void;abort:()=>void};
 type SpeechClass={new():Speech;available?:(options:{langs:string[];processLocally:boolean})=>Promise<string>;install?:(options:{langs:string[]})=>Promise<boolean>};
 type MicState='idle'|'checking'|'listening'|'error'|'ended'|'tested';
 type SpeechMode='local'|'online';
@@ -50,7 +50,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
  function store(next:HifzData){try{localStorage.setItem(HIFZ_KEY,JSON.stringify(next));setData(next);}catch{setData(next);setNotice('تعذّر حفظ التقدم في ذاكرة الجهاز. صدّر نسخة قبل إغلاق التطبيق.');}}
  function stopAudio(){audioGen.current++;audio.current?.pause();audio.current=null;if(urlRef.current){URL.revokeObjectURL(urlRef.current);urlRef.current='';}setPlaying(false);setActiveWord(-1);}
  function clearMicTimer(){if(micTimer.current!==null){clearTimeout(micTimer.current);micTimer.current=null;}}
- function stopSpeech(){micGeneration.current++;clearMicTimer();testStream.current?.getTracks().forEach(t=>t.stop());testStream.current=null;const s=speech.current;speech.current=null;if(s){s.onstart=null;s.onaudiostart=null;s.onend=null;s.onresult=null;s.onerror=null;try{s.abort();}catch{}}setSpoken(false);setMicState('idle');setMicNotice('');}
+ function stopSpeech(){micGeneration.current++;clearMicTimer();testStream.current?.getTracks().forEach(t=>t.stop());testStream.current=null;const s=speech.current;speech.current=null;if(s){s.onstart=null;s.onaudiostart=null;s.onspeechstart=null;s.onspeechend=null;s.onend=null;s.onresult=null;s.onerror=null;try{s.abort();}catch{}}setSpoken(false);setMicState('idle');setMicNotice('');}
  function endMic(state:MicState,message:string){stopSpeech();setMicState(state);setMicNotice(message);}
  function stopMicByUser(){endMic('ended','توقف التسميع الصوتي. يمكنك البدء من جديد.');}
 
@@ -59,7 +59,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
  function move(index:number){if(index<0||index>=queue.length)return;reset();setPosition(index);}
  function assess(rating:Rating){if(!v)return;const next=rateVerse(data,v.id,rating,(Date.now()-start.current)/1000);reset();store(next);if(position+1<queue.length)setPosition(position+1);else{setQueue([]);setSessionOrigin(null);setTab('today');setNotice('اكتملت جلسة التسميع. حُفظ تقييمك وموعد المراجعة على الجهاز.');}}
  useEffect(()=>{const reload=()=>setData(loadHifz());window.addEventListener('qk-personal-backup-restored',reload);return()=>window.removeEventListener('qk-personal-backup-restored',reload);},[]);
- useEffect(()=>()=>{audioGen.current++;micGeneration.current++;clearMicTimer();testStream.current?.getTracks().forEach(t=>t.stop());testStream.current=null;audio.current?.pause();if(urlRef.current)URL.revokeObjectURL(urlRef.current);if(speech.current){speech.current.onstart=null;speech.current.onaudiostart=null;speech.current.onend=null;speech.current.onerror=null;speech.current.onresult=null;speech.current.abort();}abortDownload.current?.abort();},[]);
+ useEffect(()=>()=>{audioGen.current++;micGeneration.current++;clearMicTimer();testStream.current?.getTracks().forEach(t=>t.stop());testStream.current=null;audio.current?.pause();if(urlRef.current)URL.revokeObjectURL(urlRef.current);if(speech.current){speech.current.onstart=null;speech.current.onaudiostart=null;speech.current.onspeechstart=null;speech.current.onspeechend=null;speech.current.onend=null;speech.current.onerror=null;speech.current.onresult=null;speech.current.abort();}abortDownload.current?.abort();},[]);
  async function listen(wordIndex?:number){
   if(!v)return;window.dispatchEvent(new Event('qk-reader-audio-start'));stopAudio();stopSpeech();setNotice('');const generation=++audioGen.current;setPlaying(true);
   try{
@@ -99,7 +99,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
  }
  async function voice(mode:SpeechMode='local',install=false){
   if(!v)return;
-  stopAudio();stopSpeech();setNotice('');setSpeechMode(mode);setShowOnline(false);setCanInstall(false);
+  window.dispatchEvent(new Event('qk-reader-audio-start'));stopAudio();stopSpeech();setNotice('');setSpeechMode(mode);setShowOnline(false);setCanInstall(false);
   const generation=++micGeneration.current;
   setMicState('checking');setMicNotice(mode==='local'?'جارٍ التحقق من التعرّف العربي على الجهاز…':'بانتظار إذن الميكروفون وبدء خدمة المتصفح…');
   const C=speechClass();
@@ -140,12 +140,16 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
     if('processLocally' in s)s.processLocally=false;
    }
    if(generation!==micGeneration.current)return;
-   s.lang=language;s.interimResults=true;s.continuous=true;s.maxAlternatives=3;speech.current=s;
-   const listening=()=>{if(speech.current!==s)return;clearMicTimer();setSpoken(true);setMicState('listening');setMicNotice(mode==='local'?'الميكروفون يعمل · استماع محلي الآن':'الميكروفون يعمل · استماع عبر خدمة المتصفح الآن');};
+   s.lang=language;s.interimResults=false;s.continuous=true;s.maxAlternatives=1;speech.current=s;
+   let speechDetected=false;let receivedText=false;
+   const idleTimeout=()=>{clearMicTimer();micTimer.current=setTimeout(()=>{if(speech.current===s)endMic('ended',receivedText?'انتهى الاستماع لعدم وجود قراءة إضافية.':'لم تُسمع قراءة واضحة. لم تُكشف أي كلمات تلقائيًا.');},16000);};
+   const listening=()=>{if(speech.current!==s)return;setSpoken(true);setMicState('listening');setMicNotice('الميكروفون جاهز · بانتظار قراءتك، لم يُحتسب شيء بعد.');idleTimeout();};
    s.onstart=listening;s.onaudiostart=listening;
-   s.onresult=e=>{if(speech.current!==s)return;listening();const results=Array.from(e.results as ArrayLike<any>);let transcript='';for(const r of results){const alts=Array.from(r as ArrayLike<{transcript:string}>).slice(0,3).map(a=>a.transcript);const best=alts.sort((a,b)=>spokenPrefix(v.text,transcript+' '+b)-spokenPrefix(v.text,transcript+' '+a))[0]??'';transcript+=' '+best;}transcript=transcript.trim();setTranscript(transcript);setComparison(null);const n=spokenPrefix(v.text,transcript);setRevealed(r=>Math.max(r,n));setMicNotice('الميكروفون يعمل · '+ar(n)+' / '+ar(tokens.length)+' كلمة متطابقة تقريبًا.');};
+   s.onspeechstart=()=>{if(speech.current!==s)return;speechDetected=true;idleTimeout();setMicNotice('التُقط صوت كلام · بانتظار نتيجة التعرّف.');};
+   s.onspeechend=()=>{if(speech.current===s)idleTimeout();};
+   s.onresult=e=>{if(speech.current!==s)return;const transcript=confirmedRecitation(e.results,speechDetected);if(!transcript)return;receivedText=true;setTranscript(transcript);setComparison(null);const n=spokenPrefix(v.text,transcript);setRevealed(r=>Math.max(r,n));setMicNotice('نتيجة التعرّف · '+ar(n)+' / '+ar(tokens.length)+' كلمة متطابقة تقريبًا.');idleTimeout();};
    s.onerror=e=>{if(speech.current!==s)return;const code=e?.error??'unknown';endMic('error',micError(code));if(mode==='local'&&['language-not-supported','service-not-allowed','network'].includes(code))setShowOnline(true);};
-   s.onend=()=>{if(speech.current!==s)return;clearMicTimer();speech.current=null;setSpoken(false);setMicState('ended');setMicNotice('انتهى الاستماع. اضغط الميكروفون للبدء مرة أخرى.');};
+   s.onend=()=>{if(speech.current!==s)return;clearMicTimer();speech.current=null;setSpoken(false);setMicState('ended');setMicNotice(receivedText?'انتهى الاستماع. اضغط الميكروفون للبدء مرة أخرى.':'لم تُلتقط قراءة واضحة. لم يُحتسب تسميع.');};
    micTimer.current=setTimeout(()=>{if(speech.current===s)endMic('error','لم يبدأ الاستماع بعد. تحقق من إذن الميكروفون أو اضغط اختبار الميكروفون.');},20000);
    setMicNotice('بانتظار إذن الميكروفون وبدء الاستماع…');s.start();
   }catch(e){if(generation===micGeneration.current){endMic('error',micError(e instanceof DOMException?e.name:String(e)));if(mode==='local')setShowOnline(true);}}
@@ -179,7 +183,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
  <div className="hifz-paper font-quran" aria-label={visible||revealed===tokens.length?v.text:'نص مخفي للتسميع'} style={{fontSize:settings.hifzFontSize}}>{tokens.map((t,i)=><button key={i} type="button" data-quran-word className={'hifz-word '+((visible||i<revealed)?'':'hifz-hidden ')+(activeWord===i?' hifz-sounding':'')} style={{color:t.isDivineName?'var(--qk-divine, '+settings.divineColor+')':undefined}} onClick={()=>{if(!visible&&i>=revealed)setRevealed(i+1);else void listen(t.wordIndex);}} aria-label={visible||i<revealed?'استماع إلى '+t.word:'كشف الكلمة '+ar(i+1)}><span aria-hidden={!visible&&i>=revealed}>{t.word}</span></button>)} <AyahMedallion ayahNumber={v.ayah}/></div>
  <div className="qk-mic-wrap" data-mic-state={micState}>
   <button className="qk-mic" type="button" aria-label={spoken?'إيقاف التسميع':micState==='checking'?'إلغاء محاولة تشغيل الميكروفون':'ابدأ التسميع الصوتي'} aria-pressed={spoken} aria-busy={micState==='checking'} onClick={()=>spoken||micState==='checking'?stopMicByUser():void voice()}>{spoken||micState==='checking'?<Square size={27}/>:<Mic size={31}/>}</button>
-  <span className="font-semibold" title={speechMode==='local'?'محلي':'متصل'}>{spoken?'جاري الاستماع… اضغط للإيقاف':micState==='checking'?'جارٍ التشغيل… اضغط للإلغاء':'ابدأ التسميع الصوتي'}</span>
+  <span className="font-semibold" title={speechMode==='local'?'محلي':'متصل'}>{spoken?'الميكروفون جاهز · اضغط للإيقاف':micState==='checking'?'جارٍ التشغيل… اضغط للإلغاء':'ابدأ التسميع الصوتي'}</span>
   {micNotice&&<p role="status" aria-live="polite" className="qk-mic-status">{micNotice}</p>}
   {micState==='error'&&!spoken&&<button type="button" className="noon-action w-full text-sm" onClick={()=>void testMicrophone()}>اختبار إذن الميكروفون</button>}
   {canInstall&&!spoken&&micState!=='checking'&&<button type="button" className="noon-action w-full text-sm" onClick={()=>void voice('local',true)}>تنزيل حزمة التعرّف العربي المحلية</button>}
