@@ -3,22 +3,22 @@
 
 @layer base {
   html {
-    font-family: 'El Messiri', Tahoma, Arial, sans-serif;
+    font-family: var(--qk-ui-font,'KFGQPC Sindhi Naskh'), Tahoma, Arial, sans-serif;
   }
 }
 
 @font-face{font-family:'KFGQPC Uthman Taha Naskh';src:url('./fonts/kfgqpc-uthman-taha-naskh-bold.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:swap;}
 .font-quran {
-  font-family: 'KFGQPC Uthman Taha Naskh', 'Amiri Quran', 'Amiri', 'Traditional Arabic', serif;
+  font-family: var(--qk-quran-font,'Amiri Quran'), BayanNaskh, 'Amiri', 'Traditional Arabic', serif;
   font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
 }
 
 .font-display-ar {
-  font-family: 'El Messiri', 'Traditional Arabic', serif;
+  font-family: var(--qk-ui-font,'KFGQPC Sindhi Naskh'), Tahoma, Arial, sans-serif;
 }
 
 .font-ui-ar {
-  font-family: 'El Messiri', Tahoma, Arial, sans-serif;
+  font-family: var(--qk-ui-font,'KFGQPC Sindhi Naskh'), Tahoma, Arial, sans-serif;
 }
 
 .tabular-nums-ar {
@@ -412,21 +412,21 @@
 .dark .noon-tajweed-letter{filter:brightness(1.6)}
 
 /* Light sky-blue option surfaces, independent from the surrounding parchment. */
-.qk-app .qk-home-option,.qk-app .qk-index-option,.qk-app .noon-action{background:var(--qk-options,#e3eff3)}
+.qk-app .qk-home-option,.qk-app .qk-index-option,.qk-app .noon-action{background:var(--qk-options,#8dcaf4)}
 .qk-index-table{border:4px double #43839a;border-radius:5px;padding:3px;background:color-mix(in srgb,var(--qk-default-bg,#f6efe0) 94%,#867a60)}
 .qk-index-table th,.qk-index-table td{border:1px solid #43839a55;padding:3px;white-space:nowrap}
-.qk-index-table th{font-size:.78rem;color:#135d66;background:var(--qk-options,#e3eff3)}
+.qk-index-table th{font-size:.78rem;color:#135d66;background:var(--qk-options,#8dcaf4)}
 .qk-index-table td{font-size:.83rem}
 .qk-index-table td:first-child{width:43%;white-space:normal}
 .qk-index-table td button{font-size:1.22rem;line-height:1.45}
-.qk-index-table tr{cursor:pointer}.qk-index-table tr:hover,.qk-index-active{background:var(--qk-options,#e3eff3)}
+.qk-index-table tr{cursor:pointer}.qk-index-table tr:hover,.qk-index-active{background:var(--qk-options,#8dcaf4)}
 .qk-index-num{color:#135d66;font-weight:700}
 .dark .qk-index-num,.dark .qk-index-table th{color:#8fdee6}
 .qk-app .noon-ayah-medallion b,.qk-app .noon-print-leaf .noon-ayah-medallion b{font-family:Arial,Tahoma,sans-serif!important;font-weight:400;color:#111!important;-webkit-text-stroke:var(--qk-weight,0px) currentColor}
 .dark .qk-app .noon-ayah-medallion b{color:#f5f0e8!important}
 .noon-quran-text [data-quran-word]{-webkit-text-stroke:var(--qk-weight,0px) currentColor}
-.qk-app .noon-reader-dropdown .noon-reader-option{border:1px solid #135d6680;border-radius:9px;background:var(--qk-options,#e3eff3);margin:4px 0;min-height:39px;padding:6px 9px}
-.noon-reader-shell .noon-digital-reader .noon-surah-heading{border:3px double #43839a;background:var(--qk-surah-panel,#e3eff3);border-radius:12px 4px 12px 4px;padding:4px 10px}
+.qk-app .noon-reader-dropdown .noon-reader-option{border:1px solid #135d6680;border-radius:9px;background:var(--qk-options,#8dcaf4);margin:4px 0;min-height:39px;padding:6px 9px}
+.noon-reader-shell .noon-digital-reader .noon-surah-heading{border:3px double #43839a;background:var(--qk-surah-panel,#8dcaf4);border-radius:12px 4px 12px 4px;padding:4px 10px}
 .dark .noon-reader-shell .noon-digital-reader .noon-surah-heading{background:#203c41}
 .noon-digital-leaf{min-width:0}
 .noon-book-scroll{justify-content:safe center}
@@ -540,3 +540,177 @@
 .bayan-reader .bayan-paper{transform-origin:right center;animation:bayan-page-flip .18s ease-out}
 @keyframes bayan-page-flip{from{transform:perspective(1000px) rotateY(-4deg) translateX(-3px);opacity:.75}to{transform:perspective(1000px) rotateY(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.bayan-reader .bayan-paper{animation:none}}
+
+/* Verified source reading: the page furniture is independent of the original content. */
+.bayan-source-paper{padding-top:clamp(32px,8vw,66px);padding-bottom:clamp(32px,8vw,66px);background-color:#fff9d2;color:#333}
+.bayan-running-head{text-align:right;border-bottom:1px solid #bea46b;padding:0 0 10px;margin-bottom:12px;font-family:var(--font-display-ar,Arial,sans-serif)}
+.bayan-running-author{color:#006400;font-weight:700;font-size:clamp(14px,3.8vw,18px);line-height:1.5}
+.bayan-running-subtitle{color:#b31c22;font-weight:700;font-size:clamp(12px,3.2vw,15px);line-height:1.5}
+.bayan-running-head h2{font:bold 14px "Times New Roman",Arial,Tahoma,sans-serif;line-height:1.5;color:#333;margin-top:8px}
+.bayan-source-body{font:bold 13pt "Times New Roman",Arial,Tahoma,Calibri,Geneva,sans-serif;line-height:normal;direction:rtl;white-space:normal;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;text-align:right;color:#333}
+.bayan-source-body font[size="1"]{font-size:x-small}.bayan-source-body font[size="2"]{font-size:small}.bayan-source-body font[size="3"]{font-size:medium}.bayan-source-body font[size="4"]{font-size:large}.bayan-source-body font[size="5"]{font-size:x-large}.bayan-source-body font[size="6"]{font-size:xx-large}.bayan-source-body font[size="7"]{font-size:xxx-large}
+.bayan-source-body img{max-width:100%;height:auto;vertical-align:middle;break-inside:avoid}.bayan-source-body svg{max-width:100%}.bayan-source-body table{max-width:100%;border-collapse:collapse}.bayan-source-body td,.bayan-source-body th{overflow-wrap:anywhere}.bayan-source-body pre{white-space:pre-wrap}.bayan-source-body a{text-decoration:underline;color:inherit}.bayan-source-body hr{border-top:1px solid currentColor}
+.bayan-source-body .notepaper{background:#f5ecd6;border:1px solid #b89d61;border-radius:5px;padding:8px;margin-block:8px}.bayan-source-body blockquote{margin:0 6px}
+.bayan-source-pages{height:max(260px,calc(100dvh - 350px));column-count:1;column-gap:0;column-fill:auto;overflow:hidden;overscroll-behavior:contain}
+.bayan-source-pages img{max-height:max(220px,calc(100dvh - 380px));object-fit:contain}
+.bayan-source-body::highlight(bayan-source-search){background:#ffdf80;color:inherit}
+.bayan-missing-media{font:normal 12px Arial,sans-serif;display:inline-block;padding:4px;border:1px dashed #aa946e;color:#705a34}
+.bayan-night .bayan-source-paper{background-color:#f2e6d2}
+@media print{.bayan-source-pages{height:auto;column-count:auto;overflow:visible}.bayan-source-body{zoom:1!important}.bayan-source-paper{box-decoration-break:clone}}
+
+/* Mobile-first Bayan paper: one viewport, stable text geometry, artwork outside the text area. */
+.bayan-reader{gap:7px}
+.bayan-reader .bayan-reader-tools{padding:4px 1px;background:#f6efe0;backdrop-filter:none}
+.bayan-reader .bayan-source-paper{display:flex;flex-direction:column;min-height:0;padding:0;border:3px double #9c7437;animation:none;box-shadow:0 1px 3px #63461922;background:#f9f1df;color:#333;background-image:none;overflow:hidden}
+.bayan-source-paper::before,.bayan-source-paper::after{content:"";display:block;width:100%;flex:none;background-position:center;background-repeat:no-repeat;background-size:100% 100%;pointer-events:none}
+.bayan-source-paper::before{aspect-ratio:809/75;background-image:url('/assets/ornament-top.png');mask-image:linear-gradient(#000 0%,#000 92%,transparent 100%)}
+.bayan-source-paper::after{aspect-ratio:415/43;background-image:url('/assets/ornament-bottom.png');mask-image:linear-gradient(transparent 0%,#000 8%,#000 100%)}
+.bayan-running-head{margin:0 clamp(10px,3vw,23px) 7px;padding:2px 0 6px;border-color:#cbb080;flex:none}
+.bayan-running-author{font-size:clamp(15px,4vw,19px);line-height:1.38}
+.bayan-running-subtitle{font-size:clamp(12px,3.3vw,15px);line-height:1.35}
+.bayan-running-head h2{margin-top:5px;line-height:1.42;font-size:clamp(13px,3.7vw,15px);overflow-wrap:anywhere}
+.bayan-reader-paged .bayan-running-head h2{max-height:clamp(37px,12dvh,100px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.bayan-source-body{margin-inline:clamp(10px,3vw,23px);font-family:"Times New Roman",BayanNaskh,Arial,Tahoma,Calibri,Geneva,sans-serif}
+.bayan-reader-paged .bayan-source-paper{height:var(--bayan-paper-height,max(365px,calc(100dvh - 180px)));contain:layout paint}
+.bayan-reader-paged:not(.bayan-reader-fit) .bayan-source-paper{height:clamp(400px,75dvh,950px)}
+.bayan-reader-paged .bayan-source-pages{height:auto;min-height:0;flex:1 1 0;column-count:1;column-fill:auto;column-gap:0;overflow:hidden;scroll-behavior:auto;overscroll-behavior:contain;contain:layout paint}
+.bayan-source-pages img{max-height:var(--bayan-column-height,max(160px,calc(100dvh - 365px)));object-fit:contain}
+.bayan-source-pages :is(h1,h2,h3,h4,h5,h6,.bayan-keep-heading){break-inside:avoid-column}
+.bayan-source-pages :is(font,span).bayan-keep-heading{display:inline-block;max-width:100%;vertical-align:top;break-inside:avoid-column}
+.bayan-page-info{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;white-space:nowrap;line-height:1.25;padding:0 5px}
+.bayan-page-info span{font-size:14px;font-variant-numeric:tabular-nums}
+.bayan-page-info a,.bayan-source-link a{font-size:12px;text-decoration:underline;color:#746037}
+.bayan-source-link{text-align:center}
+.bayan-pagination .bayan-btn{min-height:43px;min-width:78px;touch-action:manipulation}
+.bayan-night .bayan-source-paper{background:#efe5d3}
+@media(max-width:480px){.bayan-reader-tools .bayan-float{width:39px;height:39px}.bayan-reader-tools .bayan-search-field{min-height:39px}.bayan-reader .bayan-source-body{margin-inline:10px}.bayan-running-head{margin-inline:10px}.bayan-reader .bayan-source-paper{border-width:3px}}
+@media print{.bayan-reader .bayan-source-paper{height:auto!important;contain:none!important;overflow:visible!important;display:block}.bayan-reader .bayan-source-pages{height:auto!important;column-count:auto;overflow:visible;contain:none;margin-inline:12pt}.bayan-running-head h2{max-height:none!important;overflow:visible!important}.bayan-source-paper::before,.bayan-source-paper::after{display:block}.bayan-print-reference{display:block;font-size:10pt;overflow-wrap:anywhere}}
+
+/* The supplied Sindhi face is for navigation and labels; Quran uses a verified complete Unicode face. */
+@font-face{font-family:"KFGQPC Sindhi Naskh";src:url('./fonts/kfgqpc-sindhi-bold.ttf') format('truetype');font-weight:100 900;font-display:swap}
+.qk-app{font-family:var(--qk-ui-font,"KFGQPC Sindhi Naskh"),Tahoma,Arial,sans-serif;line-height:var(--qk-ui-leading,1.5)}
+.qk-app :is(.font-display-ar,.qk-home-option strong,.bayan-card strong,.bayan-hero strong){font-weight:var(--qk-ui-weight,700)}
+.qk-app :is(.qk-home-option,.bayan-card,.bayan-hero) .qk-option-description,.qk-app :is(.bayan-card,.bayan-hero) small{font-family:"El Messiri",Tahoma,Arial,sans-serif;font-weight:400}
+.qk-app[style*="--qk-ui-ink"] :is(.qk-home-option,.noon-action,.font-display-ar):not(.font-quran){color:var(--qk-ui-ink)}
+.qk-app .bayan-card,.qk-app .bayan-hero{color:var(--qk-ui-ink,#fff7e5)}
+.noon-digital-reader .noon-printed-basmala{display:block;text-align:center;margin:0 0 .25em;line-height:1.5}
+.noon-digital-reader .noon-quran-text{line-height:var(--qk-quran-leading,1.9)}
+/* Reader furniture designed separately from the verbatim statement. */
+.bayan-reader{gap:5px;max-width:850px}
+.bayan-reader .bayan-running-head{margin:0;padding:0;border:1px solid #c9ad74;border-radius:7px;overflow:hidden;background:var(--bayan-paper-tone,#f9f1dd);color:#292722;text-align:right}
+.bayan-running-name{background:linear-gradient(105deg,#fff1ce,#f9dfa0);padding:3px 9px;border-bottom:1px solid #d8be85}
+.bayan-running-author{font:700 clamp(12px,3.35vw,16px)/1.25 var(--qk-ui-font,"KFGQPC Sindhi Naskh"),Tahoma,Arial,sans-serif;color:#135c28}
+.bayan-running-subtitle{font:700 clamp(10px,2.75vw,13px)/1.25 var(--qk-ui-font,"KFGQPC Sindhi Naskh"),Tahoma,Arial,sans-serif;color:#b22222}
+.bayan-running-head h2{margin:0;padding:4px 9px;font:700 clamp(12px,3.1vw,15px)/1.35 BayanNaskh,serif;color:#292722}
+.bayan-reader-paged .bayan-running-head h2{max-height:clamp(38px,10dvh,90px)}
+.bayan-reader .bayan-source-paper{background:var(--bayan-paper-tone,#f9f1dd);border-width:2px;touch-action:pan-y}
+.bayan-source-paper::before{aspect-ratio:auto;height:clamp(25px,6.1vw,52px);mask-image:linear-gradient(#000 0%,#000 82%,transparent 100%)}
+.bayan-source-paper::after{aspect-ratio:auto;height:clamp(26px,6.5vw,54px);mask-image:linear-gradient(transparent 0%,#000 18%,#000 100%)}
+.bayan-reader .bayan-source-body{margin-inline:clamp(9px,2.8vw,22px);line-height:var(--qk-bayan-leading,1.85)}
+.bayan-source-body[style]{font-family:var(--qk-bayan-override-font,"Times New Roman",BayanNaskh,serif)}
+.qk-app[style*="--qk-bayan-override-font"] .bayan-source-body *{font-family:var(--qk-bayan-override-font)!important}
+.bayan-source-body::highlight(bayan-source-search){background:#f5c95780;color:inherit}
+.bayan-ornament-page{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);z-index:2;background:#fbf2d9;border:1px solid #9d7940;border-radius:8px;padding:0 7px;color:#624b23;font-family:Tahoma,Arial,sans-serif;font-size:10px;line-height:1.4;pointer-events:none}
+.bayan-reader-fit .bayan-source-pages{touch-action:pan-y}
+.bayan-full .bayan-reader-tools,.bayan-full .bayan-index-bottom,.bayan-full .bayan-pagination{display:none}
+.bayan-full-exit{position:fixed;top:8px;left:8px;z-index:95;background:#f9f1dde8;border:1px solid #bda16c;border-radius:10px;padding:6px;color:#15254c;display:grid;place-items:center}
+.bayan-reader .bayan-full-exit{opacity:.8}
+.bayan-night .bayan-source-paper{background:#efe5d3}
+@media(max-width:480px){.bayan-reader .bayan-source-paper{border-width:2px}.bayan-reader .bayan-running-head{margin:0}.bayan-reader .bayan-reader-tools{padding:2px 0}.bayan-pagination .bayan-btn{min-height:39px}}
+@media print{.bayan-running-head{break-after:avoid}.bayan-ornament-page,.bayan-full-exit{display:none}}
+.noon-print-leaf:not(.noon-opening-leaf) .noon-leaf-verse-flow{line-height:var(--qk-quran-leading,1.63)}
+
+/* Mobile reading: no document-wide horizontal overflow. Zoom belongs to the
+   reader only, while the bottom navigation always remains inside the viewport. */
+html,body,#root{max-width:100%;overflow-x:clip}
+.qk-app,.qk-main-shell,.qk-main-shell>main{min-width:0;max-width:100%}
+.noon-reader-shell{width:100%;max-width:100%;gap:4px}
+.noon-reader-shell:not(.noon-full-page) .noon-reader-nav{margin-top:4px;position:sticky;bottom:calc(64px + var(--qk-safe-bottom));z-index:6;background:var(--qk-bg,#f6efe0);padding-block:3px}
+.noon-reader-nav button{min-height:42px;min-width:0}
+.noon-inline-zoom{gap:4px;white-space:nowrap}.noon-inline-zoom button{min-width:34px}
+.noon-book-scroll{min-height:0;max-width:100%;overscroll-behavior:contain}
+.noon-reader-shell.noon-printed-shell .noon-page-spread{padding:2px 3px 9px;touch-action:pan-x pan-y}
+.noon-digital-reader,.noon-digital-reader .noon-quran-text,.noon-reader-text,.noon-digital-leaf{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.noon-digital-reader .noon-quran-text{overflow-wrap:normal;word-break:normal}
+.noon-digital-reader .noon-reader-text,.noon-digital-reader .noon-digital-spread{padding-inline:3px;touch-action:pan-y}
+.noon-verse-ending{white-space:nowrap}
+.noon-reader-shell .noon-reader-toolbar{position:relative;min-height:40px}
+.noon-reader-shell .noon-reader-toolbar>button{flex:none}
+.noon-reader-shell .noon-reader-toolbar .noon-selection-controls{position:absolute;top:0;bottom:auto;left:50%;transform:translateX(-50%);height:100%;border:0;box-shadow:none;background:transparent;padding:0;gap:5px;max-width:calc(100% - 96px);width:max-content;pointer-events:auto}
+.noon-reader-toolbar .noon-selection-controls .noon-action{min-height:34px;white-space:nowrap;padding:4px 9px}
+.noon-reader-toolbar .noon-selection-controls button:last-child{min-width:32px;height:34px;font-size:20px;border:1px solid #c8a24e;border-radius:8px}
+.noon-text-handle{--bulb:clamp(9px,calc(var(--qk-handle-size,20px)*.58),17px);height:42px}
+.noon-text-handle:before{height:5px;width:2px}.noon-text-handle:after{top:3px;font-size:calc(var(--bulb)*1.15);width:calc(var(--bulb)*1.3);height:calc(var(--bulb)*1.3)}
+.noon-selected-word{outline:none!important;border-radius:0;background:color-mix(in srgb,var(--qk-selection-highlight,#8ecad1) 46%,transparent)!important}
+.qk-highlight-range .noon-selected-word{background:transparent!important}
+.noon-selectable::highlight(qk-reading-selection){background:color-mix(in srgb,var(--qk-selection-highlight,#8ecad1) 48%,transparent);color:inherit}
+.noon-full-page .noon-reader-toolbar{position:fixed;top:calc(var(--qk-safe-top) + 5px);left:calc(var(--qk-safe-left) + 6px);right:calc(var(--qk-safe-right) + 6px)}
+.noon-reader-dropdown{width:min(300px,calc(100vw - 12px));max-height:min(68dvh,calc(100dvh - 110px))}
+.qk-app .noon-reader-dropdown .noon-reader-option{border-color:#7eafc6;background:var(--qk-options,#8dcaf4)}
+/* Bayan font scaling is genuine reflow, not CSS zoom of the multicolumn box.
+   Ratios of source font sizes are preserved; no source text or color changes. */
+.bayan-source-body{--bayan-reading-scale:1;font-size:calc(13pt * var(--bayan-reading-scale));zoom:1!important}
+.bayan-source-body font[size="1"]{font-size:calc(10px * var(--bayan-reading-scale))}
+.bayan-source-body font[size="2"]{font-size:calc(13px * var(--bayan-reading-scale))}
+.bayan-source-body font[size="3"]{font-size:calc(16px * var(--bayan-reading-scale))}
+.bayan-source-body font[size="4"]{font-size:calc(18px * var(--bayan-reading-scale))}
+.bayan-source-body font[size="5"]{font-size:calc(24px * var(--bayan-reading-scale))}
+.bayan-source-body font[size="6"]{font-size:calc(32px * var(--bayan-reading-scale))}
+.bayan-source-body font[size="7"]{font-size:calc(48px * var(--bayan-reading-scale))}
+.bayan-reader-paged .bayan-source-pages{width:auto;min-width:0;max-width:100%;contain:layout paint;column-width:auto;column-count:1;column-gap:0;column-fill:auto}
+.bayan-zoom-step{display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.bayan-zoom-step button{border:1px solid #c5a363;border-radius:5px;min-width:29px;height:27px;background:#e6e4da;color:#15254c;font-size:20px;line-height:1}
+.bayan-zoom-step button:disabled{opacity:.45}
+.bayan-pagination .bayan-page-info{min-width:0}
+.bayan-pagination .bayan-page-info>a{font-size:11px}
+@media(max-width:380px){.noon-inline-zoom button{min-width:30px}.noon-reader-nav{gap:4px}.bayan-pagination .bayan-btn{min-width:72px}}
+
+/* Clear sky-blue controls, without changing the audio player or its behavior. */
+.qk-app:not(.qk-forum-section):not(.qk-bayan-section) .noon-reader-nav button:not(:disabled),
+.qk-app .qka-library .qka-secondary:not(:disabled),
+.qk-app .qka-library .qka-tabs button:not([aria-selected=true]){background:var(--qk-options,#8dcaf4);border-color:color-mix(in srgb,var(--qk-options,#8dcaf4) 65%,#135d66)}
+.qka-library .qka-tabs button[aria-selected=true]{background:#246165;color:#fffaf0}
+.qk-app .qka-library .qka-play{background:var(--qk-options,#8dcaf4)}
+.dark .qk-app .qka-library .qka-play{background:#8dcaf4;color:#193b3e}
+
+
+/* Reflow and selection: keep presentation layers away from Arabic glyphs. */
+.bayan-reader-paged .bayan-source-pages {
+  column-width:var(--bayan-column-width,auto);
+  column-count:1; column-gap:0; column-fill:auto;
+  min-width:0; min-height:0; max-width:none;
+  contain:layout paint; box-sizing:border-box;
+}
+.bayan-reader-paged .bayan-source-paper {flex:none; min-height:0}
+.bayan-reader-paged .bayan-source-pages :is(table,pre,blockquote,div,p){max-inline-size:100%}
+.bayan-reader-paged .bayan-source-pages svg{max-inline-size:100%;height:auto}
+.noon-selectable .noon-selected-word {
+  outline:0!important;box-shadow:none!important;border-radius:0!important;
+  background:linear-gradient(transparent 33%,color-mix(in srgb,var(--qk-selection-highlight,#8ecad1) 60%,transparent) 33% 68%,transparent 68%)!important;
+}
+.noon-selectable.qk-highlight-range .noon-selected-word{
+ background:linear-gradient(transparent 33%,color-mix(in srgb,var(--qk-selection-highlight,#8ecad1) 60%,transparent) 33% 68%,transparent 68%)!important;
+}
+/* Native inline highlights use tall Arabic font metrics, so their full
+   background can paint across adjacent lines. Paint only the word's middle
+   band above; retain the range without a second overlapping background. */
+.noon-selectable::highlight(qk-reading-selection){background:transparent;color:inherit}
+.noon-text-handle{background:transparent!important;border:0!important;box-shadow:none!important;}
+.noon-text-handle::after{top:5px; text-shadow:none}
+.noon-reader-shell .noon-book-scroll{min-height:0}
+.noon-reader-shell.noon-printed-shell .noon-page-spread{padding-block:2px 4px}
+.qk-app .noon-reader-dropdown .noon-reader-option,
+.qk-app .noon-context-main .divide-y>button,
+.qk-app .noon-context-main .noon-action,
+.qk-app .noon-context-main .noon-reader-option{
+ background:var(--qk-options,#65bdf4);
+ border:1px solid color-mix(in srgb,var(--qk-options,#65bdf4) 65%,#164763);
+ border-radius:10px;
+ color:var(--qk-ui-ink,#102e42);
+ min-height:42px;
+ margin-block:3px;
+}
+.dark .qk-app .noon-context-main :is(.noon-action,.noon-reader-option,.divide-y>button),
+.dark .qk-app .noon-reader-dropdown .noon-reader-option{color:var(--qk-ui-ink,#e8f8ff)}
+.qk-app .noon-reader-dropdown .noon-reader-option svg,.qk-app .noon-context-main button svg{color:currentColor}
+.bayan-zoom-step button:not(:disabled){background:var(--qk-options,#65bdf4);color:#102e42;border-color:#549fc7}
