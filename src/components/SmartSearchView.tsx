@@ -17,18 +17,29 @@ interface SmartSearchViewProps {
   onOpenPdfPage: (id:string,page:number)=>void;
 }
 
-export function SmartSearchView({
+export function SmartSearchView(props:SmartSearchViewProps){
+  const [selected,setSelected]=useState<'quran'|'bayan'|null>(null);
+  if(props.scope!=='all')return <SmartSearchPanel key={props.scope} {...props}/>;
+  return <section dir="rtl" aria-label="اختيار قسم البحث" className="space-y-3">
+    <div className="qk-search-domains">
+      <button type="button" className="noon-action" aria-pressed={selected==='quran'} onClick={()=>setSelected('quran')}><BookOpen size={23}/>البحث في القرآن</button>
+      <button type="button" className="noon-action" aria-pressed={selected==='bayan'} onClick={()=>setSelected('bayan')}><Search size={23}/>البحث في البيان</button>
+    </div>
+    {selected&&<SmartSearchPanel key={selected} {...props} scope={selected}/>}
+  </section>
+}
+function SmartSearchPanel({
   scope,semanticEnabled,
   quranLoaded,
   verses,
   onGoToVerse,
   onOpenPdfPage,
 }: SmartSearchViewProps) {
-  const prior=loadLocalJson<{domain:'quran'|'bayan'|null;mode:'partial'|'exact'|'smart';query:string;results:SearchMatchItem[];searched:boolean}>('qk_search_recent',{domain:null,mode:'partial',query:'',results:[],searched:false});
+  const prior=loadLocalJson<{domain:'quran'|'bayan'|null;mode:'partial'|'exact'|'smart';query:string;results:SearchMatchItem[];searched:boolean}>('qk_search_recent',{domain:null,mode:'smart',query:'',results:[],searched:false});
   const domain=scope==='all'?null:scope;
   const [submitted,setSubmitted]=useState<{query:string;mode:'literal'|'partial'|'smart';serial:number}|null>(null);
   const [limit,setLimit]=useState(40);
-  const [mode,setMode]=useState<'partial'|'exact'|'smart'>(prior.mode);
+  const [mode,setMode]=useState<'partial'|'exact'|'smart'>('smart');
   const [query, setQuery] = useState(prior.query);
   const [exactResults, setExactResults] = useState<SearchMatchItem[]>([]);
   const [relatedResults, setRelatedResults] = useState<SearchMatchItem[]>([]);
@@ -106,14 +117,14 @@ export function SmartSearchView({
           </p>
         </div>
 
-        <div className="flex gap-2 flex-wrap">{([['partial','جزئي'],['exact','مطابق'],['smart','ذكي']] as const).map(([m,label])=><button type="button" key={m} aria-pressed={mode===m} className={'noon-action '+(m===mode?'!bg-[#135D66] !text-white':'')} onClick={()=>{setMode(m);setSearched(false);}}>{label}</button>)}</div>
-        <form onSubmit={runSearch} className="flex flex-col sm:flex-row gap-2.5">
+        <div className="flex gap-2 flex-wrap">{([['smart','ذكي (تلقائي)'],['exact','مطابق'],['partial','جزئي']] as const).map(([m,label])=><button type="button" key={m} aria-pressed={mode===m} className={'noon-action '+(m===mode?'!bg-[#135D66] !text-white':'')} onClick={()=>{setMode(m);setSearched(false);}}>{label}</button>)}</div>
+        <form onSubmit={runSearch} className="qk-wide-search-form flex flex-col gap-2.5">
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="اكتب كلمة، عبارة، اسم السورة ورقم الآية، أو موضوعًا..."
-            className="flex-1 h-12 px-4 rounded-xl bg-white/95 dark:bg-[#0D1A1C] border border-[#C8A24E] text-sm focus:outline-none focus:ring-2 focus:ring-[#135D66]"
+            className="w-full min-w-0 flex-1 h-14 px-4 rounded-xl bg-white/95 dark:bg-[#0D1A1C] border border-[#C8A24E] text-sm focus:outline-none focus:ring-2 focus:ring-[#135D66]"
           />
           <button
             type="submit"
@@ -160,7 +171,7 @@ export function SmartSearchView({
 
             {exactResults.length === 0 ? (
               <p className="text-sm text-[#5A6B6D] dark:text-[#A3B8BA]">
-                لم تُعثر مطابقات نصية حرفية لهذا الاستعلام.
+                لم يُعثر على نتائج لهذا البحث.
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -180,7 +191,7 @@ export function SmartSearchView({
                         <span>فتح الموضع</span>
                       </span>
                     </div>
-                    <p className="font-quran text-2xl leading-loose"><SearchHighlight text={item.text} query={query}/></p>
+                    <p className="font-quran text-2xl leading-loose"><SearchHighlight text={item.text} query={query}/></p>{item.reason&&<small className="block">{item.reason}</small>}
                   </button>
                 ))}
                 {exactResults.length>limit&&<button className="noon-action w-full" onClick={()=>setLimit(n=>n+40)}>عرض مزيد من النتائج · {toArabicDigits(exactResults.length-limit)}</button>}
