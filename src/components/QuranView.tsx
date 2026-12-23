@@ -1,3 +1,4 @@
+import {availableReadingHeight,fittedLeafScale,boundedReadingSize} from '../utils/readerLayout';
 import { searchQuranMode } from '../utils/searchEngine';
 import { SURAH_METADATA } from '../data/mushafMetadata';
 import { SearchHighlight } from './SearchHighlight';
@@ -194,24 +195,43 @@ export function QuranView({
   const twoPages=pageMode?settings.mushafTwoPages:settings.digitalTwoPages;
   const setTwoPages=(v:boolean)=>{onUpdateSettings(pageMode?{mushafTwoPages:v}:{digitalTwoPages:v});};
 
-  const [pinchStart, setPinchStart] = useState<{distance:number,size:number}|null>(null);
+  const pinch=useRef<{distance:number,size:number,next:number}|null>(null);
+  const [pinchStart,setPinchStart]=useState(false);
   const autoFit=settings.autoFit!==false;
   const [fitSize,setFitSize]=useState(23);
   const manualSize=pageMode?(twoPages?settings.mushafSpreadSize:settings.mushafFontSize):(twoPages?settings.digitalSpreadSize:settings.fontSize);
   const size=autoFit?(pageMode?(twoPages?10:16):fitSize):manualSize;
-  const changeSize=(n:number)=>{if(Number.isFinite(n)&&n>=1)onUpdateSettings({autoFit:false,...(pageMode?(twoPages?{mushafSpreadSize:Math.min(n,60)}:{mushafFontSize:Math.min(n,96)}):(twoPages?{digitalSpreadSize:n}:{fontSize:n}))});};
+  const changeSize=(n:number)=>{if(!Number.isFinite(n))return;n=boundedReadingSize(n,pageMode);onUpdateSettings({autoFit:false,...(pageMode?(twoPages?{mushafSpreadSize:Math.min(n,60)}:{mushafFontSize:n}):(twoPages?{digitalSpreadSize:n}:{fontSize:n}))});};
   const bookViewport=useRef<HTMLDivElement>(null);
   const [bookWidth,setBookWidth]=useState(360);
   const [availableHeight,setAvailableHeight]=useState(500);
   useLayoutEffect(()=>{
     if(!bookViewport.current)return;
     const element=bookViewport.current;
-    const measure=()=>{setBookWidth(element.clientWidth);const rect=element.getBoundingClientRect();const vh=window.visualViewport?.height??window.innerHeight;setAvailableHeight(Math.max(130,vh-(fullPage?(quiet?0:pageMode?55:Math.max(42,rect.top)+55):Math.max(0,rect.top)+116)-8));};
-    measure();const observer=new ResizeObserver(measure);observer.observe(element);window.addEventListener("resize",measure);window.visualViewport?.addEventListener("resize",measure);
-    return()=>{observer.disconnect();window.removeEventListener("resize",measure);window.visualViewport?.removeEventListener("resize",measure);};
+    const root=element.closest('.noon-reader-shell');
+    let raf=0;
+    const measure=()=>{
+      const rect=element.getBoundingClientRect(),vv=window.visualViewport;
+      const vh=(vv?.scale??1)>1.01?window.innerHeight:((vv?.height??window.innerHeight)+(vv?.offsetTop??0));
+      const nav=root?.querySelector<HTMLElement>('.noon-reader-nav'),audio=root?.querySelector<HTMLElement>('.noon-audio-mini');
+      const bottom=document.querySelector<HTMLElement>('.noon-bottom');
+      const navH=quiet?0:(nav?.offsetHeight??44);
+      const bottomH=fullPage?0:Math.max(0,vh-(bottom?.getBoundingClientRect().top??(vh-58)));
+      const audioH=quiet?0:(audio?.offsetHeight??0);
+      const top=fullPage&&pageMode?Math.max(0,rect.top):Math.max(0,rect.top);
+      setBookWidth(Math.floor(element.clientWidth));
+      setAvailableHeight(availableReadingHeight(vh,top,bottomH,navH+audioH,16));
+    };
+    const schedule=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;measure()});};
+    measure();const observer=new ResizeObserver(schedule);
+    observer.observe(element);
+    const mutation=new MutationObserver(()=>{const audio=root?.querySelector(".noon-audio-mini");if(audio)observer.observe(audio);schedule();});if(root)mutation.observe(root,{childList:true});
+    for(const item of [root?.querySelector('.noon-reader-nav'),root?.querySelector('.noon-audio-mini'),document.querySelector('.noon-bottom')])if(item)observer.observe(item);
+    window.addEventListener("resize",schedule);window.visualViewport?.addEventListener("resize",schedule);
+    return()=>{mutation.disconnect();observer.disconnect();cancelAnimationFrame(raf);window.removeEventListener("resize",schedule);window.visualViewport?.removeEventListener("resize",schedule);};
   },[pageMode,fullPage,twoPages,quiet]);
   const bookZoom=Math.max(.5,Math.min(6,size/(twoPages?10:16)));
-  const leafScale=Math.max(.12,Math.min((bookWidth-4)/(LEAF_WIDTH*(twoPages?2:1)), autoFit?availableHeight/LEAF_HEIGHT:Infinity))*bookZoom;
+  const leafScale=(autoFit?fittedLeafScale(bookWidth,availableHeight,LEAF_WIDTH,LEAF_HEIGHT,twoPages?2:1):fittedLeafScale(bookWidth,1e5,LEAF_WIDTH,LEAF_HEIGHT,twoPages?2:1))*bookZoom;
   const chosenReciter = reciters.find(r=>r.id===settings.selectedReciterId) ?? reciters[0];
   const selectedPage = pageForIndex(Math.max(0, verses.findIndex(v=>v.surah===currentSurah && v.ayah===(focusedAyah??1))));
   const shownPages = readingSpread(selectedPage,twoPages);
@@ -263,13 +283,13 @@ export function QuranView({
     let stopped=false;
     const fit=()=>{const el=readingRef.current;if(!el||stopped)return;
       const box=el.parentElement;if(!box)return;
-      let lo=5,hi=60;
+      let lo=9,hi=56;
       const fits=(n:number)=>{box.style.fontSize=n+'px';return el.scrollHeight<=availableHeight&&el.scrollWidth<=el.clientWidth+2;};
       for(let i=0;i<10;i++){const mid=(lo+hi)/2;if(fits(mid))lo=mid;else hi=mid;}
-      const n=Math.max(5,Math.floor(lo*10)/10);box.style.fontSize=n+'px';setFitSize(n);
+      const n=Math.max(9,Math.floor(lo*10)/10);box.style.fontSize=n+'px';setFitSize(n);
     };
     fit();void document.fonts.ready.then(fit);return()=>{stopped=true;};
-  },[pageMode,autoFit,availableHeight,bookWidth,firstPage,twoPages,settings.showTajweed]);
+  },[pageMode,autoFit,availableHeight,bookWidth,firstPage,twoPages,settings.showTajweed,settings.typography,settings.quranWeight]);
   useLayoutEffect(()=>{
     const el=readingRef.current;
     if(!el||settings.pageTurnAnimation===false||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -401,17 +421,29 @@ export function QuranView({
     if(!selection){setHandlePoints(null);return;}
     const measure=()=>{
       const point=(n:number,isStart:boolean)=>{
-        const rects=readingRef.current?.querySelector<HTMLElement>('[data-quran-word="'+n+'"]')?.getClientRects();
+        const word=readingRef.current?.querySelector<HTMLElement>('[data-quran-word="'+n+'"]');
+        if(!word)return null;
+        const range=document.createRange();range.selectNodeContents(word);
+        const rects=range.getClientRects();
         if(!rects?.length)return null;
         const rect=isStart?rects[0]:rects[rects.length-1];
         return {x:isStart?rect.right:rect.left,y:rect.bottom};
       };
       const anchor=point(selection.anchor,selection.anchor<=selection.end),end=point(selection.end,selection.end<selection.anchor);
-      if(anchor&&end)setHandlePoints({anchor,end});
+      if(anchor&&end)setHandlePoints({anchor,end});else setHandlePoints(null);
     };
     measure();window.addEventListener('scroll',measure,true);window.addEventListener('resize',measure);
     return()=>{window.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);};
-  },[selection,size]);
+  },[selection,size,bookWidth,availableHeight,leafScale]);
+  useLayoutEffect(()=>{
+    const api=(CSS as unknown as {highlights?:Map<string,unknown>}).highlights,H=(window as unknown as {Highlight?:new(...ranges:Range[])=>unknown}).Highlight;
+    if(!selection||!api||!H)return;
+    const el=readingRef.current;
+    const start=el?.querySelector('[data-quran-word="'+Math.min(selection.anchor,selection.end)+'"]');
+    const end=el?.querySelector('[data-quran-word="'+Math.max(selection.anchor,selection.end)+'"]');
+    if(start&&end){const lo=Math.min(selection.anchor,selection.end),hi=Math.max(selection.anchor,selection.end);const ranges:Range[]=[];for(const word of el!.querySelectorAll<HTMLElement>('[data-quran-word]')){const n=Number(word.dataset.quranWord);if(n>=lo&&n<=hi){const r=document.createRange();r.selectNodeContents(word);ranges.push(r);}}api.set('qk-reading-selection',new H(...ranges));el?.classList.add('qk-highlight-range');}
+    return()=>{api.delete('qk-reading-selection');el?.classList.remove('qk-highlight-range');};
+  },[selection,firstPage,pageMode]);
   // Reset intro offset default when surah changes
   useEffect(() => {
     setIntroOffsetSec(0);
@@ -423,8 +455,8 @@ export function QuranView({
     const id = `${currentSurah}:${focusedAyah}`;
     setSelectedAyahId(id);
     const el = verseRefs.current[id];
-    if (el && focusedAyah!==pageGroups[0]?.items[0]?.ayah) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el && !autoFit && !pageMode && focusedAyah!==pageGroups[0]?.items[0]?.ayah) {
+      const r=el.getBoundingClientRect();if(r.bottom>window.innerHeight-100||r.top<0)el.scrollIntoView({behavior:'smooth',block:'nearest'});
     }
   }, [currentSurah, focusedAyah, surahVerses.length, pageMode]);
 
@@ -789,7 +821,7 @@ export function QuranView({
     if(!selectedTap)setRange(null);
     pressOriginRef.current={x,y};
     pressRef.current={target,started:performance.now(),moved:false,pointerId,touch,selectedTap};
-    if(!selectedTap)selectionTimerRef.current=window.setTimeout(()=>activateSelection(true),1000);
+    if(!selectedTap)selectionTimerRef.current=window.setTimeout(()=>activateSelection(true),420);
   };
   const startLongPress=(e:React.PointerEvent,verse:QuranVerse,wordIndex?:number,wordText?:string)=>{
     if(e.pointerType==='touch'||!e.isPrimary||e.button!==0)return;
@@ -800,10 +832,10 @@ export function QuranView({
   const movePress=(x:number,y:number)=>{
     const press=pressRef.current,origin=pressOriginRef.current;if(!press||!origin)return;
     if(!press.moved&&Math.hypot(x-origin.x,y-origin.y)<=8)return;
-    if(!selectionRef.current){cancelLongPress();return;}
+    if(!selectionRef.current){if(!press.touch)activateSelection(false);else{cancelLongPress();return;}}
     press.moved=true;
     if(press.selectedTap)return;
-    const end=wordAt(x,y);if(end!==null)setRange({...selectionRef.current,end});
+    const end=wordAt(x,y),range=selectionRef.current;if(end!==null&&range)setRange({...range,end});
   };
   const handlePointerMoveCheck=(e:React.PointerEvent)=>{
     if(e.pointerType==='touch'||pressRef.current?.pointerId!==e.pointerId)return;
@@ -812,9 +844,9 @@ export function QuranView({
   const finishSelectionPress=()=>{
     const press=pressRef.current;
     cancelLongPress();
-    // Only a separate, unmoved press that STARTED within an existing
-    // selection opens its menu. Creating or extending a selection never does.
-    if(press?.selectedTap&&!press.moved&&selectionRef.current)openSelected();
+    // Show actions immediately after the user finishes a range or taps it.
+    // An ordinary tap on unselected text still saves the reading position.
+    if(press&&selectionRef.current)openSelected();
     else if(press&&!press.moved&&!selectionRef.current&&press.target.wordIndex!==undefined){const p={surah:press.target.verse.surah,ayah:press.target.verse.ayah,wordIndex:press.target.wordIndex};setSavedWord(p);saveLocalJson('qk_resume_word',p);saveLocalJson('qk_position_v1',{surah:p.surah,ayah:p.ayah});}
     // A quick touch on unselected text does not open a menu or vibrate.
     // Selection begins only after the one-second hold.
@@ -835,6 +867,7 @@ export function QuranView({
   // Touch events continue across the page even when Android cancels pointer
   // events after its native long press. Stop scrolling ONLY for an active range.
   touchMoveRef.current=(e:TouchEvent)=>{
+    if(e.touches.length===2){if(e.cancelable)e.preventDefault();return;}
     const press=pressRef.current;
     if(!press?.touch||e.touches.length!==1)return;
     const t=e.touches[0];if(t.identifier!==press.pointerId)return;
@@ -976,7 +1009,7 @@ export function QuranView({
         onNavigate={(s, a) => onChangePosition(s, a)}
       />
 
-      <div className="noon-reader-toolbar">
+      <div className="noon-reader-toolbar">{selection&&<div className="noon-selection-controls" role="region" aria-label="تحديد النص"><button type="button" className="noon-action" onClick={openSelected}>خيارات المحدد</button><button type="button" aria-label="إلغاء التحديد" onClick={()=>setRange(null)}>×</button></div>}
         <button type="button" className="noon-glass" aria-label={fullPage?'خروج من ملء الشاشة أو رجوع':'رجوع'} onClick={()=>{if(pageMode){saveLocalJson('qk_mushaf_ribbon',selectedPage);}if(!requestAppBack())onExit();}}><ArrowRight size={18}/></button>
         <div className="flex-1"/>
         <button type="button" className="noon-glass" aria-label="خيارات القراءة" aria-expanded={readerOptions} onClick={()=>setReaderOptions(v=>!v)}><MoreVertical size={21}/></button>
@@ -987,13 +1020,13 @@ export function QuranView({
         <button className="noon-reader-option" onClick={()=>{setFullPage(v=>!v);setReaderOptions(false);}}><Square size={16}/><span>{fullPage?'خروج من ملء الشاشة':'ملء الشاشة'}</span></button>
         <button className="noon-reader-option" onClick={()=>{setAudioVisible(true);setReaderOptions(false);}}><Volume2 size={16}/><span>مشغل التلاوة</span></button>
         <button className="noon-reader-option" onClick={()=>{setRibbonPage(selectedPage);saveLocalJson('qk_mushaf_ribbon',selectedPage);setReaderOptions(false);}}><Bookmark size={16}/><span>وضع علامة آخر قراءة</span></button>
-        {!!ribbonPage&&<button className="noon-reader-option" onClick={()=>{changePage(ribbonPage);setReaderOptions(false);}}>الرجوع إلى علامة القراءة · {toArabicDigits(ribbonPage)}</button>}
-        <button className="noon-reader-option" onClick={()=>{setKeepAwake(v=>!v);}}>{keepAwake?'إلغاء إبقاء الشاشة مضاءة':'إبقاء الشاشة مضاءة'}</button>
-        <button className="noon-reader-option" role="switch" aria-checked={settings.showTajweed!==false} onClick={()=>onUpdateSettings({showTajweed:settings.showTajweed===false})}>{settings.showTajweed===false?'تشغيل ألوان التجويد':'إيقاف ألوان التجويد'}</button>
-        <button className="noon-reader-option" onClick={()=>{setQuiet(true);setFullPage(true);setReaderOptions(false);}}>قراءة هادئة</button>
-        <button className="noon-reader-option" onClick={()=>{setRibbonTarget({surah:currentSurah,ayah:focusedAyah??1});setRibbonsOpen(true);setReaderOptions(false);}}>علامات القراءة الملونة</button>
-        <button className="noon-reader-option" onClick={()=>{onUpdateSettings({autoFit:!autoFit});setReaderOptions(false);}}>{autoFit?'إيقاف الملاءمة التلقائية':'ملاءمة الصفحة للشاشة'}</button>
-        <button className="noon-reader-option" onClick={()=>{onOpenReadingSettings();setReaderOptions(false);}}>إعدادات القراءة</button>
+        {!!ribbonPage&&<button className="noon-reader-option" onClick={()=>{changePage(ribbonPage);setReaderOptions(false);}}><ArrowRight size={16}/><span>الرجوع إلى علامة القراءة · {toArabicDigits(ribbonPage)}</span></button>}
+        <button className="noon-reader-option" onClick={()=>{setKeepAwake(v=>!v);}}>{keepAwake?<Square size={16} fill='currentColor'/>:<Square size={16}/>}<span>{keepAwake?'إلغاء إبقاء الشاشة مضاءة':'إبقاء الشاشة مضاءة'}</span></button>
+        <button className="noon-reader-option" role="switch" aria-checked={settings.showTajweed!==false} onClick={()=>onUpdateSettings({showTajweed:settings.showTajweed===false})}><Square size={16} fill={settings.showTajweed!==false?'currentColor':'none'}/><span>{settings.showTajweed===false?'تشغيل ألوان التجويد':'إيقاف ألوان التجويد'}</span></button>
+        <button className="noon-reader-option" onClick={()=>{setQuiet(true);setFullPage(true);setReaderOptions(false);}}><BookOpen size={16}/><span>قراءة هادئة</span></button>
+        <button className="noon-reader-option" onClick={()=>{setRibbonTarget({surah:currentSurah,ayah:focusedAyah??1});setRibbonsOpen(true);setReaderOptions(false);}}><Bookmark size={16}/><span>علامات القراءة الملونة</span></button>
+        <button className="noon-reader-option" onClick={()=>{onUpdateSettings({autoFit:!autoFit});setReaderOptions(false);}}><Square size={16} fill={autoFit?'currentColor':'none'}/><span>{autoFit?'إيقاف الملاءمة التلقائية':'ملاءمة الصفحة للشاشة'}</span></button>
+        <button className="noon-reader-option" onClick={()=>{onOpenReadingSettings();setReaderOptions(false);}}><List size={16}/><span>إعدادات القراءة</span></button>
         <label className="noon-reader-option gap-3">رقم الصفحة<input type="number" min={1} max={604} defaultValue={selectedPage} onKeyDown={e=>{if(e.key==='Enter'){changePage(+e.currentTarget.value);setReaderOptions(false);}}} className="w-20 border rounded p-1"/></label>
       </div>}
       {quiet&&<button className="qk-quiet-exit noon-glass" onClick={()=>{setQuiet(false);setFullPage(false);}}>خروج من القراءة الهادئة</button>}
@@ -1002,7 +1035,7 @@ export function QuranView({
       {/* Mushaf Page Surface with Thin Turquoise & Gold Margins */}
       <div className={(pageMode?"noon-book-frame":"noon-digital-reader")+(twoPages?" noon-two-pages":" noon-one-page")}>
 
-        <div ref={bookViewport} className={pageMode?"noon-book-scroll":"min-w-0"} style={pageMode&&autoFit?{minHeight:0,maxHeight:availableHeight+3}:undefined}>
+        <div ref={bookViewport} className={pageMode?"noon-book-scroll":"min-w-0"} style={pageMode&&autoFit?{minHeight:0,height:availableHeight,maxHeight:availableHeight}:undefined}>
           {/* Verses Flow */}
           <div
             className="font-quran noon-quran-text text-justify select-text"
@@ -1015,7 +1048,7 @@ export function QuranView({
                   : settings.fontColor,
             } as React.CSSProperties}
           >
-            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>{e.preventDefault();if(pressRef.current?.touch)activateSelection(false);}} onTouchStart={e=>{beginTouchPress(e);if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];setPinchStart({distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size});}}} onTouchMove={e=>{const start=swipeRef.current;if(start&&e.touches.length===1&&!selectionRef.current&&!pinchStart&&settings.pageTurnAnimation!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const a=e.touches[0],dx=a.clientX-start.x,dy=a.clientY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.6){e.currentTarget.style.transform='perspective(1200px) rotateY('+Math.max(-14,Math.min(14,dx/9))+'deg)';e.currentTarget.style.filter='drop-shadow(4px 2px 7px #0003)';}}if(pinchStart&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];const size=Math.round(pinchStart.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/pinchStart.distance);changeSize(Math.max(1,size));}}} onTouchEnd={e=>{e.currentTarget.style.transform='';e.currentTarget.style.filter='';if(pressRef.current?.touch&&Array.from(e.changedTouches).some(t=>t.identifier===pressRef.current?.pointerId))finishSelectionPress();const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(null);}} onTouchCancel={e=>{e.currentTarget.style.transform="";e.currentTarget.style.filter="";cancelLongPress();swipeRef.current=null;setPinchStart(null);}}>
+            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>{e.preventDefault();if(pressRef.current?.touch)activateSelection(false);}} onTouchStart={e=>{beginTouchPress(e);if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];pinch.current={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size,next:size};setPinchStart(true);}}} onTouchMove={e=>{const start=swipeRef.current;if(start&&e.touches.length===1&&!selectionRef.current&&!pinchStart&&settings.pageTurnAnimation!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const a=e.touches[0],dx=a.clientX-start.x,dy=a.clientY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.6){e.currentTarget.style.transform='perspective(1200px) rotateY('+Math.max(-14,Math.min(14,dx/9))+'deg)';e.currentTarget.style.filter='drop-shadow(4px 2px 7px #0003)';}}if(pinch.current&&e.touches.length===2){const a=e.touches[0],b=e.touches[1],p=pinch.current;p.next=boundedReadingSize(p.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/Math.max(1,p.distance),pageMode);}}} onTouchEnd={e=>{e.currentTarget.style.transform='';e.currentTarget.style.filter='';if(pinch.current){if(e.touches.length<2){const p=pinch.current;pinch.current=null;setPinchStart(false);if(p.next!==p.size)changeSize(p.next);}return;}if(pressRef.current?.touch&&Array.from(e.changedTouches).some(t=>t.identifier===pressRef.current?.pointerId))finishSelectionPress();const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(false);pinch.current=null;}} onTouchCancel={e=>{e.currentTarget.style.transform="";e.currentTarget.style.filter="";cancelLongPress();swipeRef.current=null;setPinchStart(false);pinch.current=null;}}>
             {pageGroups.map(group=>{const rendered=group.items.map((verse) => {
               const annotation=noteHighlight(notesForVerse.get(verse.id)??[]);
               const isReviewed = markers.review.includes(verse.id);
@@ -1029,7 +1062,7 @@ export function QuranView({
 
               return (
                 <span key={verse.id}>
-                {verse.ayah===1 && <><span className="noon-surah-heading">{pageMode?<span className="noon-surah-title">سورة {getSurahMeta(verse.surah)?.name}</span>:<>سورة {getSurahMeta(verse.surah)?.name}</>}</span>{pageMode&&verse.surah!==1&&verse.surah!==9&&verses[0]?.text&&<span className="noon-printed-basmala" aria-label={verses[0].text}>{verses[0].text}</span>}</>}
+                {verse.ayah===1 && <><span className="noon-surah-heading">{pageMode?<span className="noon-surah-title">سورة {getSurahMeta(verse.surah)?.name}</span>:<>سورة {getSurahMeta(verse.surah)?.name}</>}</span>{verse.surah!==1&&verse.surah!==9&&(verse.openingBasmala||verses[0]?.text)&&<span className="noon-printed-basmala" aria-label={verse.openingBasmala||verses[0]?.text}>{verse.openingBasmala||verses[0]?.text}</span>}</>}
                 <span
                   key={verse.id}
                   data-quran-verse={verse.id}
@@ -1045,7 +1078,7 @@ export function QuranView({
                       ? 'bg-[#C8A24E]/20 dark:bg-[#C8A24E]/20'
                       : annotation
                       ? ''
-                      : isSelected
+                      : isSelected && !selection
                       ? 'bg-[#D7ECEE]/60 dark:bg-[#17484F]/55'
                       : isMemorized
                       ? 'bg-[#E5F0E4]/45 dark:bg-[#193A28]/35'
@@ -1070,7 +1103,7 @@ export function QuranView({
                         : '';
 
                     return (
-                      <span key={idx}>
+                      <span key={idx} className={idx===tokens.length-1?"noon-verse-ending":undefined}>
                         <span
                           data-quran-word={wordPositions.get(verse.id+':'+tok.wordIndex)}
                           onPointerDown={(e) => {
@@ -1084,25 +1117,21 @@ export function QuranView({
                           className={`${waqfClass} ${inRange?"noon-selected-word":""} ${
                             isSyncedWord
                               ? 'bg-[#C8A24E]/45 dark:bg-[#C8A24E]/50 text-[#0E4A52] dark:text-[#FFF8E1] rounded-md shadow-xs'
-                              : wordHighlighted
+                              : wordHighlighted && !inRange
                               ? 'bg-[#C8A24E]/20 rounded-sm'
                               : ''
                           }`}
                         >
                           {settings.showTajweed===false?tok.word:(verifiedColors?.[tok.wordIndex]??localTajweed(tok.word)).map((part,i)=>part.rule?<span key={i} className="noon-tajweed-letter" data-tajweed-rule={part.rule} style={{color:tajweedColor(part.rule)}}>{part.text}</span>:part.text)}
-                        </span>{' '}
-                      </span>
-                    );
-                  })}
-
-                  <AyahMedallion ayahNumber={verse.ayah} />
-                  {hasBayan && (
+                        </span>{' '}{idx===tokens.length-1&&<><AyahMedallion ayahNumber={verse.ayah}/>{hasBayan && (
                     <span
                       className="inline-block w-1.5 h-1.5 rounded-full bg-[#135D66] dark:bg-[#68C7D2] align-middle mx-0.5"
                       title="يوجد اقتباس في البيان لهذه الآية"
                       aria-label="مرتبط بالبيان"
                     />
-                  )}
+                  )}</>}</span>
+                    );
+                  })}
                   {(isMemorized || isReviewed || isFavorite) && (
                     <span className="sr-only">
                       {isMemorized ? 'محفوظة' : ''} {isReviewed ? 'للمراجعة' : ''} {isFavorite ? 'مفضلة' : ''}
@@ -1122,12 +1151,7 @@ export function QuranView({
 
       </div>
 
-      {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" data-edge={(which==='anchor'?selection.anchor<=selection.end:selection.end<selection.anchor)?'start':'end'} style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
-      {selection&&<div className="noon-selection-controls" role="region" aria-label="تحديد النص">
-        <span>اسحب مؤشري التحديد</span>
-        <button type="button" className="noon-action" onClick={openSelected}>خيارات المحدد</button>
-        <button type="button" aria-label="إلغاء التحديد" onClick={()=>setRange(null)}>×</button>
-      </div>}
+      {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" data-edge={(which==='anchor'?selection.anchor<=selection.end:selection.end<selection.anchor)?'start':'end'} style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{if(handleDrag.current){handleDrag.current=null;openSelected();}}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
       {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{pageMode?toArabicDigits(Math.round(bookZoom*100))+"٪":toArabicDigits(size)+" بكسل"}</div>}
       <nav aria-label="التنقل في القراءة" className="noon-reader-nav">
         <button type="button" disabled={firstPage===1} onClick={()=>{changePage(firstPage-shownPages.length);window.scrollTo({top:0});}}>السابق</button>
