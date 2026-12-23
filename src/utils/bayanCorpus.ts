@@ -1,16 +1,17 @@
-import encyclopediaVolumes from '../data/bayanEncyclopedia.json';
 import type { BayanPdfSummary, MatchedBayanQuote, PdfCitationRef } from '../types';
 import { normalizeArabicLoose } from './bayanMatcher';
 import { parseVerseQueryReference } from './arabicText';
 import { SURAH_METADATA } from '../data/mushafMetadata';
+import {createSmartTextMatcher} from './smartTextSearch';
 
 export const BAYAN_FORUM_URL = 'https://nasser-alyamani.org/forumdisplay.php?f=33';
-export const BAYAN_CACHE = 'bayan-corpus-2005-2026-v1';
+export const BAYAN_CACHE = 'bayan-source-2005-2026-v1';
 const BASE = '/bayan-data/';
+export const SOURCE_BASE = BASE+'source-v1/';
 type CorpusDoc = BayanPdfSummary & {year:number;bytes:number;indexBytes:number};
-export type CorpusPage = {t:string;r:string[];u:string[]};
+export type CorpusPage = {id:string;title:string;html:string;t:string;r:string[];u:string[];htmlSha256:string;textSha256:string;sourceSha256:string};
 type VerseLinks = Record<string,[number,number][]>;
-export type CorpusHit = PdfCitationRef & {score:number;refs:string[];sourceUrl?:string};
+export type CorpusHit = PdfCitationRef & {score:number;refs:string[];sourceUrl?:string;corrections?:string[]};
 const yearOf = (id:string) => /^bayan-(20\d\d)$/.exec(id)?.[1];
 export const isCorpusPdf = (id:string) => !!yearOf(id);
 export const corpusPdfUrl = (id:string, page=1) => BASE+'bayanat_for_'+yearOf(id)+'.pdf#page='+page;
@@ -26,7 +27,7 @@ async function cachedFetch(path:string, forceCache=true):Promise<Response>{
   return res;
 }
 async function compressed<T>(name:string):Promise<T>{
- const res=await cachedFetch(name);
+ const res=await cachedFetch('source-v1/'+name);
  // Files end in .gz but some hosts transparently decompress HTTP encodings.
  const bytes=new Uint8Array(await res.arrayBuffer());
  const plain=bytes[0]===31 && bytes[1]===139 ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(bytes);
@@ -34,7 +35,7 @@ async function compressed<T>(name:string):Promise<T>{
 }
 let manifestPromise:Promise<CorpusDoc[]>|undefined;
 export function getCorpusManifest(){
- return manifestPromise ??= cachedFetch('manifest.json').then(r=>r.json()).then((x:unknown)=>Array.isArray(x)?x as CorpusDoc[]:[]).catch(e=>{manifestPromise=undefined;throw e});
+ return manifestPromise ??= cachedFetch('source-v1/manifest.json').then(r=>r.json()).then((x:unknown)=>Array.isArray(x)?x as CorpusDoc[]:[]).catch(e=>{manifestPromise=undefined;throw e});
 }
 let liens:Promise<VerseLinks>|undefined;
 export function getVerseLinks(){return liens??=compressed<VerseLinks>('verse-links.json.gz').catch(e=>{liens=undefined;throw e})}
@@ -57,26 +58,31 @@ export async function corpusPage(id:string,page:number,query=''){
 const stop=new Set('ما من في علي الي عن هل كيف اريد اريدني بين لي هذا هذه ذلك هو هي ان الله قال آيه ايه سوره سورة بيان البيان القرآني القران القرآن حق الحق موضوع اذكر اشرح'.split(' ').map(normalizeArabicLoose));
 function terms(q:string){return [...new Set(normalizeArabicLoose(q).split(' ').filter(t=>t.length>2&&!stop.has(t)))];}
 function excerpt(text:string,needles:string[]){
- const words=text.replace(/\s+/g,' ').split(' ');
- let at=words.findIndex(w=>needles.some(t=>normalizeArabicLoose(w).includes(t)));
+ const words=Array.from(text.matchAll(/\S+/g));
+ let at=words.findIndex(w=>needles.some(t=>normalizeArabicLoose(w[0]).includes(t)));
  if(at<0)at=0;
- return (at>15?'… ':'')+words.slice(Math.max(0,at-15),at+55).join(' ')+' …';
+ const from=words[Math.max(0,at-15)]?.index??0;
+ const last=words[Math.min(words.length-1,at+54)];
+ const to=last?(last.index??0)+last[0].length:text.length;
+ return (from>0?'… ':'')+text.slice(from,to)+(to<text.length?' …':'');
 }
 export async function searchCorpus(query:string,mode:'literal'|'partial'|'smart'='smart',limit=40,onProgress?:(complete:number,total:number)=>void):Promise<CorpusHit[]>{
- const docs=await getCorpusManifest();const needle=normalizeArabicLoose(query);const tokens=terms(query);
+ const docs=await getCorpusManifest();const needle=normalizeArabicLoose(query);const tokens=terms(query);const matcher=createSmartTextMatcher(query);
  if(!needle)return [];
  const refs=parseVerseQueryReference(query,SURAH_METADATA);
+ const catalog=await (await import('./bayanReader')).getBayanCatalog();
+ const byId=new Map(catalog.filter(e=>e.verified).map(e=>[e.id,e]));
+ const byPage=new Map(catalog.filter(e=>e.verified&&e.sourcePage).map(e=>[e.year+':'+e.sourcePage,e]));
  // Exact verse references use the conservative precomputed quote index.
- if(refs?.ayah){const key=String(refs.surah)+':'+String(refs.ayah);return (await quotesForCorpusVerse(key,limit)).map(q=>({pdfId:q.pdfId!,title:q.title,pageNumber:q.pageNumber!,excerpt:q.quoteText,score:q.relevanceScore,refs:[key],sourceUrl:q.sourceUrl}));}
+ if(refs?.ayah){const key=String(refs.surah)+':'+String(refs.ayah);return (await quotesForCorpusVerse(key,limit)).flatMap(q=>{const entry=byPage.get(Number(q.pdfId!.replace('bayan-',''))+':'+q.pageNumber);return entry?[{pdfId:q.pdfId!,title:entry.title,pageNumber:entry.sourcePage!,excerpt:q.quoteText,score:q.relevanceScore,refs:[key],sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication}]:[]});}
  const hits:CorpusHit[]=[];
  for(let k=0;k<docs.length;k++){
   const doc=docs[k]; const pages=await getCorpusPages(doc.year);
   pages.forEach((p,i)=>{
-   const n=normalizeArabicLoose(p.t);const exact=(' '+n+' ').includes(' '+needle+' ');const partial=n.includes(needle);
-   const matched=tokens.filter(t=>{const stem=t.length>=5?t.replace(/^(?:وال|بال|فال|كال|لل|ال)/,'').replace(/(?:ات|ون|ين|هما|هم|ها)$/,''):t;return n.includes(t)||(mode==='smart'&&stem.length>=3&&n.includes(stem));}).length;
-   if(mode==='literal'?!exact:mode==='partial'?!partial:!partial&&(!tokens.length||matched<Math.max(1,Math.ceil(tokens.length*.6))))return;
-   const score=(exact?100:partial?70:0)+matched*10+(matched===tokens.length?10:0);
-   hits.push({pdfId:doc.id,title:doc.title,pageNumber:i+1,excerpt:excerpt(p.t,tokens.length?tokens:[needle]),score,refs:p.r,sourceUrl:p.u[0]});
+   const hit=matcher.match(p.t);if(!hit||(mode==='literal'&&hit.kind!=='exact')||(mode==='partial'&&hit.kind==='smart'))return;
+   const score=hit.score;
+   const entry=byId.get(p.id);if(!entry||entry.year!==doc.year||entry.sourcePage!==i+1)return;
+   hits.push({pdfId:doc.id,title:entry.title,pageNumber:entry.sourcePage,excerpt:excerpt(p.t,hit.words.length?hit.words:tokens.length?tokens:[needle]),score,corrections:hit.corrections,refs:p.r,sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication});
   });
   hits.sort((a,b)=>b.score-a.score);hits.splice(limit);
   onProgress?.(k+1,docs.length);
@@ -89,7 +95,7 @@ export async function quotesForCorpusVerse(id:string,limit=30):Promise<MatchedBa
  const sources=refs.slice(0,limit);
  const result=await Promise.all(sources.map(async ([year,page],i)=>{
   const record=(await getCorpusPages(year))[page-1];
-  return {id:'corpus-'+year+'-'+page,rank:i+1,sourceType:'pdf' as const,pdfId:'bayan-'+year,title:'سلسلة بيانات عام '+year,pageNumber:page,quoteText:record?.t??'',snippet:(record?.t??'').slice(0,250),relevanceScore:100,sourceUrl:record?.u[0]};
+  return {id:'corpus-'+year+'-'+page,rank:i+1,sourceType:'pdf' as const,pdfId:'bayan-'+year,title:record?.title??'بيانات عام '+year,pageNumber:page,quoteText:record?.t??'',snippet:(record?.t??'').slice(0,250),relevanceScore:100,sourceUrl:record?.u[0]};
  }));
  return result;
 }
@@ -99,7 +105,8 @@ export async function corpusVerseIds(surah:number){
 export async function downloadCorpus(includePdfs:boolean,onProgress:(done:number,total:number)=>void){
  const docs=await getCorpusManifest();if(typeof caches==='undefined')throw new Error('المتصفح لا يدعم التخزين المحلي.');
  const cache=await caches.open(BAYAN_CACHE);
- const names=['manifest.json','verse-links.json.gz','verse-statements-v2.json.gz','encyclopedia/catalog.json','encyclopedia/exact-2005.json','encyclopedia/exact-2006.json',...docs.map(d=>d.year+'.json.gz'),...(includePdfs?[...docs.map(d=>d.fileName),...encyclopediaVolumes.map(v=>v.file)]:[])];
+ const info=await (await cachedFetch('source-v1/image-map.json')).json() as Record<string,string>;
+ const names=[...['manifest.json','verse-links.json.gz','verse-statements.json.gz','catalog.json','image-map.json',...docs.map(d=>d.year+'.json.gz'),...Object.values(info).map(f=>'images/'+f)].map(f=>'source-v1/'+f),...(includePdfs?docs.map(d=>d.fileName):[])];
  for(let i=0;i<names.length;i++){
   await cachedFetch(names[i]);
   if(!(await cache.match(BASE+names[i])))throw new Error('تعذر حفظ كل الملفات. تأكد من مساحة التخزين.');
@@ -113,7 +120,7 @@ type StatementIndex = {version?:number;sources:IndexedBayanSource[];verses:Recor
 export type VerseStatement = {year:number;title:string;sourceUrl:string;pages:number[];allPages:number[];occurrences:number};
 let statementIndex:Promise<StatementIndex>|undefined;
 async function getStatementIndex(){
- return statementIndex??=compressed<StatementIndex>('verse-statements-v2.json.gz').catch(()=>compressed<StatementIndex>('verse-statements.json.gz')).catch(e=>{statementIndex=undefined;throw e});
+ return statementIndex??=compressed<StatementIndex>('verse-statements.json.gz').catch(e=>{statementIndex=undefined;throw e});
 }
 export async function getStatementSources(){return (await getStatementIndex()).sources;}
 export async function getVerseStatements(id:string):Promise<{items:VerseStatement[];grouped:boolean;ranked:boolean}>{
@@ -129,4 +136,10 @@ export async function getVerseStatements(id:string):Promise<{items:VerseStatemen
   const refs=(await getVerseLinks())[id]??[];
   return {grouped:false,ranked:false,items:refs.map(([year,page])=>({year,title:'سلسلة بيانات عام '+year,sourceUrl:'',pages:[page],allPages:[page],occurrences:1}))};
  }
+}
+
+export async function downloadSourceYear(year:number,includePdf:boolean){
+ const info=await (await cachedFetch('source-v1/image-map.json')).json() as Record<string,string>;
+ const files=['source-v1/catalog.json','source-v1/manifest.json','source-v1/'+year+'.json.gz',...Object.values(info).map(f=>'source-v1/images/'+f),...(includePdf?['bayanat_for_'+year+'.pdf']:[])];
+ for(const name of files)await cachedFetch(name);
 }
