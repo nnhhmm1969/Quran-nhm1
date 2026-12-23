@@ -3,11 +3,11 @@ import { SurahMeta } from '../data/mushafMetadata';
 const ARABIC_INDIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
 export function toArabicDigits(value: number | string): string {
-  return String(value).replace(/\d/g, (d) => ARABIC_INDIC_DIGITS[Number(d)] ?? d);
+  return String(value).replace(/[0-9۰-۹]/g, (d) => ARABIC_INDIC_DIGITS[d.charCodeAt(0) >= 0x06F0 ? d.charCodeAt(0)-0x06F0 : Number(d)] ?? d);
 }
 
 export function fromArabicDigits(value: string): string {
-  return value.replace(/[٠-٩]/g, (d) => String(ARABIC_INDIC_DIGITS.indexOf(d)));
+  return value.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0)-(d.charCodeAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
 }
 
 // Combining marks, tashkeel, small Quranic annotations & waqf marks
