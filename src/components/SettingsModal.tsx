@@ -1,3 +1,5 @@
+import {rankSmart} from '../utils/smartTextSearch';
+import {FontSettings} from './FontSettings';
 import { stripDiacriticsForSearch } from '../utils/arabicText';
 import { loadLocalJson,saveLocalJson,loadTajweedAnnotations,saveTajweedAnnotations } from '../utils/offlineStore';
 import {validateTajweedDataset} from '../utils/tajweedDisplay';
@@ -78,11 +80,11 @@ export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRes
   const general=scope==='home';
   const child=quranChildren.includes(scope);
   const catalog:[SettingsScope,string,string][]=[
-   ['home','المظهر والواجهة','لون خلفية الخيارات الأزرار خط التطبيق الوضع الليلي حجم الخط'],['home','تثبيت التطبيق والعمل دون إنترنت','تنزيل التخزين حفظ البيانات تحميل شبكة'],['home','نقل البيانات الشخصية بين الأجهزة','نسخ احتياطي استعادة تسجيلات ملاحظات'],['home','الوفد المكرمين والإشعارات','تنبيهات صوت نص الترحيب'],
+   ['home','التحكم بالخطوط','نوع الخط الخطوط حجم سماكة تباعد القرآن المصحف البيان المنتدى الملاحظات'],['home','المظهر والواجهة','لون خلفية الخيارات الأزرار خط التطبيق الوضع الليلي حجم الخط'],['home','تثبيت التطبيق والعمل دون إنترنت','تنزيل التخزين حفظ البيانات تحميل شبكة'],['home','نقل البيانات الشخصية بين الأجهزة','نسخ احتياطي استعادة تسجيلات ملاحظات'],['home','الوفد المكرمين والإشعارات','تنبيهات صوت نص الترحيب'],
    ['quranHome','مؤشر تحديد النص','تحديد نسخ حجم المؤشر'],['quranHome','النص القرآني والعلامات','التجويد سماكة الخط أرقام الآيات الوقف ألوان'],['quranHome','عرض القراءة والشاشة','ملاءمة تلقائي تقليب الصفحات حركة'],['quranHome','ملفات القراءة الشخصية','ملف نهاري ليلي حفظ قراءة كبيرة خط'],
    ['quran','عرض القرآن الرقمي','حجم خط الصفحة الواحدة صفحتين تكبير'],['mushaf','عرض المصحف وتكبيره','صفحة صفحتين حجم خط ملء الشاشة'],['mushaf','ورقة المصحف والنقش','خلفية الورقة لون نقش اطار'],['audio','إدارة القراء','الصوت قارئ تلاوة اسلام صبحي'],['audio','ملفات التلاوة المحلية','الصوت تنزيل حفظ تلاوات'],['hifz','أهداف الحفظ والمراجعة','التسميع ميكروفون التكرار خط الحفظ'],['bayan','إعدادات البيان الحق للقرآن','ملف البيانات تحميل خط'],['notes','عرض الملاحظات والتسجيلات','التسجيل الصوتي التذكيرات'],['forum','عرض مواضيع المنتدى','الترتيب'],['search','طريقة البحث','مطابق جزئي ذكي'],['ai','المساعد الذكي','الذكاء الاصطناعي الخادم'],...Object.keys(labels).map(k=>[k as SettingsScope,'التحكم بالألوان','لون خلفية الخيارات الأزرار خط النص تظليل'] as [SettingsScope,string,string])];
   const query=stripDiacriticsForSearch(settingsQuery);
-  const matches=query?catalog.filter(([sc,title,terms])=>{const t=stripDiacriticsForSearch(title+' '+terms+' '+labels[sc]);return searchMode==='exact'?(' '+t+' ').includes(' '+query+' '):searchMode==='partial'?t.includes(query):query.split(/\s+/).every(w=>t.includes(w));}):[];
+  const matches=query?searchMode==='smart'?rankSmart(catalog,query,([sc,title,terms])=>title+' '+terms+' '+labels[sc]):catalog.filter(([sc,title,terms])=>{const t=stripDiacriticsForSearch(title+' '+terms+' '+labels[sc]);return searchMode==='exact'?(' '+t+' ').includes(' '+query+' '):searchMode==='partial'?t.includes(query):t.includes(query);}):[];
   function jumpSetting(sc:SettingsScope,title:string){setSettingsQuery('');onScope(sc);setTimeout(()=>{const summaries=Array.from(scroller.current?.querySelectorAll('summary')??[]);const hit=summaries.find(x=>x.textContent?.includes(title)) as HTMLElement|undefined;if(hit){(hit.parentElement as HTMLDetailsElement).open=true;hit.scrollIntoView({block:'start'});}else scroller.current?.scrollTo({top:0});},120);}
 
   const sectionLink=(section:SettingsScope)=> <button key={section} type="button" onClick={()=>onScope(section)} className="noon-action w-full min-h-11 flex items-center justify-between gap-3 text-right"><span>{labels[section]}</span><ChevronLeft size={17}/></button>;
@@ -93,7 +95,7 @@ export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRes
         <button type="button" onClick={onClose} aria-label="إغلاق الإعدادات" className="w-10 h-10 shrink-0 rounded-full grid place-items-center hover:bg-black/5 dark:hover:bg-white/10"><X size={20}/></button>
       </header>
       <div ref={scroller} className="p-4 overflow-y-auto overscroll-contain space-y-3" key="settings-scroll">
-        <div className="space-y-2"><input aria-label="البحث في الإعدادات" type="search" className={field} value={settingsQuery} onChange={e=>setSettingsQuery(e.target.value)} placeholder="ابحث في جميع الإعدادات…"/>{settingsQuery&&<><div className="flex gap-1">{([['exact','مطابق'],['partial','جزئي'],['smart','ذكي']] as const).map(([m,l])=><button key={m} className="noon-action flex-1" aria-pressed={searchMode===m} onClick={()=>setSearchMode(m)}>{l}</button>)}</div><p className="text-xs">{toArabicDigits(matches.length)} نتيجة</p>{matches.map(([sc,title],i)=><button key={sc+title+i} className="noon-action w-full text-right" onClick={()=>jumpSetting(sc,title)}>{title}<small className="block opacity-70">{labels[sc]}</small></button>)}</>}</div>
+        <div className="space-y-2"><input aria-label="البحث في الإعدادات" type="search" className={field} value={settingsQuery} onChange={e=>setSettingsQuery(e.target.value)} placeholder="ابحث في جميع الإعدادات…"/>{settingsQuery&&<><div className="flex gap-1">{([['smart','ذكي (تلقائي)'],['exact','مطابق'],['partial','جزئي']] as const).map(([m,l])=><button key={m} className="noon-action flex-1" aria-pressed={searchMode===m} onClick={()=>setSearchMode(m)}>{l}</button>)}</div><p className="text-xs">{toArabicDigits(matches.length)} نتيجة</p>{matches.map(([sc,title],i)=><button key={sc+title+i} className="noon-action w-full text-right" onClick={()=>jumpSetting(sc,title)}>{title}<small className="block opacity-70">{labels[sc]}</small></button>)}</>}</div>
         {!settingsQuery&&<>
         {!general&&<nav aria-label="أقسام الإعدادات" className="flex gap-2 flex-wrap">
           {child&&<button type="button" onClick={()=>onScope('quranHome')} className="noon-action text-sm">إعدادات القرآن العظيم</button>}
@@ -103,6 +105,7 @@ export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRes
           <Category title="إعدادات الأقسام" expanded>
             {sectionLink('quranHome')}{otherSections.map(sectionLink)}
           </Category>
+          <Category title="التحكم بالخطوط"><FontSettings settings={settings} onUpdate={onUpdateSettings}/></Category>
           <Category title="المظهر والواجهة">
             <Toggle label="الوضع الليلي" checked={settings.darkMode} onChange={darkMode=>onUpdateSettings({darkMode})}/>
             <label className="block font-semibold">حجم خط واجهة التطبيق: {toArabicDigits(settings.uiFontSize)}
