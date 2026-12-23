@@ -1,3 +1,4 @@
+import {rankSmart} from '../utils/smartTextSearch';
 import { useEffect, useRef, useState } from 'react';
 import { X, BookOpen, Layers, Bookmark, Star, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
@@ -7,7 +8,7 @@ import {
   getSurahMeta,
 } from '../data/mushafMetadata';
 import { pageForIndex } from '../data/pageStarts';
-import { stripDiacriticsForSearch, toArabicDigits } from '../utils/arabicText';
+import { stripDiacriticsForSearch, toArabicDigits, fromArabicDigits } from '../utils/arabicText';
 import type { VerseMarkers } from '../types';
 
 interface QuranIndexDrawerProps {
@@ -51,15 +52,7 @@ export function QuranIndexDrawer({
 
   if (!open) return null;
 
-  const filteredSurahs = filterText.trim()
-    ? SURAH_METADATA.filter(
-        (s) =>
-          stripDiacriticsForSearch(s.name).includes(stripDiacriticsForSearch(filterText.trim())) ||
-          String(s.number) === filterText.trim() ||
-          toArabicDigits(s.number) === filterText.trim()
-      )
-    : SURAH_METADATA;
-
+  const numericFilter=fromArabicDigits(filterText.trim());const filteredSurahs = /^\d+$/.test(numericFilter)?SURAH_METADATA.filter(s=>s.number===Number(numericFilter)):rankSmart(SURAH_METADATA,filterText,s=>s.name+' '+s.number);
   const parseMarkerId = (id: string) => {
     const [s, a] = id.split(':').map(Number);
     return { surah: s, ayah: a, surahName: getSurahMeta(s)?.name ?? `سورة ${s}` };
