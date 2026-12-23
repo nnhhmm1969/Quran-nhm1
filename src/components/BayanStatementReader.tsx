@@ -1,20 +1,24 @@
+import {createSmartTextMatcher} from '../utils/smartTextSearch';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {ArrowRight,MoreVertical,Search,Bookmark,Copy,Printer,Share2,FileText,Mic,Link2,Headphones,Star,NotebookPen,Highlighter,ChevronLeft,ChevronRight,Maximize,Minimize,BookOpen,Download,Music,Square,Video} from 'lucide-react';
+import {ArrowRight,MoreVertical,Search,Bookmark,Copy,Printer,Share2,FileText,Mic,Link2,Headphones,Star,NotebookPen,Highlighter,ChevronLeft,ChevronRight,Maximize,Minimize,BookOpen,Download,Music,Square,Video,X,ExternalLink} from 'lucide-react';
 import {BayanEntry,bayanReference,copyBayanEvent,getBayanSource,getBayanImageMap,bayanPdfUrl,bayanSourcePages,writeBayanClipboard} from '../utils/bayanReader';
 import {BayanPersonal,BayanResume,writeBayanAudio} from '../utils/bayanPersonal';
 import {useBackLayer} from '../utils/backNavigation';
 import {renderBayanMarkup} from '../utils/bayanMarkup';
 import {measureBayanColumns,bayanPagePosition,bayanFittedPaperHeight,BAYAN_MIN_SIZE,BAYAN_MAX_SIZE,clampBayanSize,type BayanPageGeometry} from '../utils/bayanPagination';
 import {captureBayanOffset,bayanOffsetPage} from '../utils/bayanReadingAnchor';
+import {locateBayanMatch,bayanTextRange} from '../utils/bayanMatchLocation';
+import type {BayanScopeQuery} from '../utils/bayanScopeSearch';
 import {BayanOriginalPage} from './BayanOriginalPage';
 import {toArabicDigits} from '../utils/arabicText';
 import {loadLocalJson,saveLocalJson} from '../utils/offlineStore';
 type Prefs={continuous:boolean;size:number;night:boolean;auto:boolean;paper:string};
 const defaultPrefs:Prefs={continuous:false,size:82,night:false,auto:true,paper:"#f9f1dd"};
 function readPrefs():Prefs{const p={...defaultPrefs,...loadLocalJson<Partial<Prefs>>("qk_bayan_reader_prefs",{})};if(!loadLocalJson("qk_bayan_reflow_v2",false)){if(p.size===100)p.size=82;saveLocalJson("qk_bayan_reflow_v2",true);saveLocalJson("qk_bayan_reader_prefs",p);}p.size=clampBayanSize(p.size);return p;}
-export function BayanStatementReader({entry,entries,personal,update,onBack,onOpen,onAudio,initial,onSettings}:{entry:BayanEntry;entries:BayanEntry[];personal:BayanPersonal;update:(f:(p:BayanPersonal)=>BayanPersonal)=>void;onBack:()=>void;onOpen:(e:BayanEntry)=>void;onAudio:()=>void;initial?:BayanResume;onSettings:()=>void}){
- const [chunks,setChunks]=useState<string[]>([]),[markup,setMarkup]=useState(''),[pageCount,setPageCount]=useState(1),[status,setStatus]=useState(''),[loading,setLoading]=useState(true),[page,setPage]=useState(initial?.page??0),[visual,setVisual]=useState(false),[prefs,setPrefs]=useState<Prefs>(readPrefs),[menu,setMenu]=useState(false),[query,setQuery]=useState(''),[selection,setSelection]=useState(''),[full,setFull]=useState(false),[scrolling,setScrolling]=useState(false),[copyFallback,setCopyFallback]=useState(''),[recording,setRecording]=useState(false),[confirmShort,setConfirmShort]=useState<string>("");
+export function BayanStatementReader({entry,entries,personal,update,onBack,onOpen,onAudio,initial,onSettings,initialMatch,preferReference=false}:{entry:BayanEntry;entries:BayanEntry[];personal:BayanPersonal;update:(f:(p:BayanPersonal)=>BayanPersonal)=>void;onBack:()=>void;onOpen:(e:BayanEntry)=>void;onAudio:()=>void;initial?:BayanResume;onSettings:()=>void;initialMatch?:BayanScopeQuery;preferReference?:boolean}){
+ const [chunks,setChunks]=useState<string[]>([]),[markup,setMarkup]=useState(''),[pageCount,setPageCount]=useState(1),[status,setStatus]=useState(''),[loading,setLoading]=useState(true),[page,setPage]=useState(initial?.page??0),[visual,setVisual]=useState(false),[prefs,setPrefs]=useState<Prefs>(readPrefs),[menu,setMenu]=useState(false),[query,setQuery]=useState(initialMatch?.text??''),[selection,setSelection]=useState(''),[full,setFull]=useState(false),[scrolling,setScrolling]=useState(false),[copyFallback,setCopyFallback]=useState(''),[recording,setRecording]=useState(false),[confirmShort,setConfirmShort]=useState<string>("");
  const reader=useRef<HTMLElement>(null),article=useRef<HTMLDivElement>(null),geometry=useRef<BayanPageGeometry|null>(null),requestedPage=useRef(initial?.page??0),file=useRef<HTMLInputElement>(null),rec=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),restored=useRef(false),quote=useRef(''),touch=useRef<{x:number;y:number}|null>(null),anchor=useRef<number|undefined>(initial?.textOffset),pinch=useRef<{distance:number;size:number;next:number}|null>(null),turnAnimation=useRef<Animation|null>(null);
+ const lastJump=useRef('');
  const originalPages=useMemo(()=>bayanSourcePages(entry),[entry]),count=visual?originalPages.length:pageCount,at=Math.min(page,Math.max(count-1,0));
  const paged=!visual&&!prefs.continuous;
  const yearOptions=useMemo(()=>entries.filter(e=>e.year===entry.year).map((e,i)=><option key={e.id} value={e.id}>{toArabicDigits(i+1)}. {e.title}</option>),[entries,entry.year]);
@@ -88,17 +92,28 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
   return()=>{active=false;observer.disconnect();themeObserver.disconnect();el.removeEventListener('load',schedule,true);el.removeEventListener('error',schedule,true);cancelAnimationFrame(raf);cancelAnimationFrame(settle);geometry.current=null;};
  },[markup,paged,prefs.size,prefs.auto,loading,full]);
  useEffect(()=>{
-  const el=article.current;const css=CSS as unknown as {highlights?:Map<string,unknown>};const H=(window as unknown as {Highlight?:new(...ranges:Range[])=>unknown}).Highlight;
-  if(!el||!H||!css.highlights)return;
-  const needle=query.trim()||((personal.highlights[entry.id]??[])[0]??'');
-  const ranges:Range[]=[];if(needle){const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n:Node|null;while((n=walker.nextNode())){const t=n.textContent??'';let i=t.indexOf(needle);while(i>=0){const r=new Range();r.setStart(n,i);r.setEnd(n,i+needle.length);ranges.push(r);i=t.indexOf(needle,i+needle.length)}}}
-  css.highlights.set('bayan-source-search',new H(...ranges));
-  if(query.trim()&&ranges.length&&paged&&geometry.current){
-    const b=el.getBoundingClientRect(),r=ranges[0].getBoundingClientRect(),g=geometry.current;
-    if(b.width&&r.width){const destination=Math.round(-el.scrollLeft/g.width)+Math.floor((b.right-r.right+2)/b.width);const p=bayanPagePosition(g,destination);changePage(p.index);}
+  const el=article.current;if(!el||loading||visual)return;
+  const css=CSS as unknown as {highlights?:Map<string,unknown>};const H=(window as unknown as {Highlight?:new(...ranges:Range[])=>unknown}).Highlight;
+  const needle=query.trim()||((personal.highlights[entry.id]??[])[0]??'');if(!needle){lastJump.current='';return;}
+  const initial=query===initialMatch?.text;
+  const text=el.textContent??'';
+  let hit=locateBayanMatch(text,needle,initial&&initialMatch?.letter,initial?initialMatch?.reference:undefined,initial&&preferReference);
+  let correction='';if(!initial&&(!hit||hit.kind==='partial')){const fuzzy=createSmartTextMatcher(needle).match(text);if(fuzzy?.corrections.length){const located=locateBayanMatch(text,fuzzy.corrections.join(' '));if(located){hit=located;correction=fuzzy.corrections.join('، ');}}}
+  if(!hit){if(initial)setStatus('لم يُعثر على العبارة داخل نص البيان المتاح؛ راجع عنوان البيان أو المصدر الأصلي.');return;}
+  const range=bayanTextRange(el,hit.start,hit.end);if(!range)return;
+  const ranges=[range];
+  // Keep all exact matches highlighted for ordinary manual searches.
+  if(!initial){let i=text.indexOf(needle);while(i>=0){if(i!==hit.start){const r=bayanTextRange(el,i,i+needle.length);if(r)ranges.push(r)}i=text.indexOf(needle,i+needle.length)}}
+  if(H&&css.highlights)css.highlights.set('bayan-source-search',new H(...ranges));
+  if(query.trim()&&lastJump.current!==entry.id+'|'+query+'|'+paged){
+   lastJump.current=entry.id+'|'+query+'|'+paged;
+   const jump=()=>{const g=geometry.current;if(paged&&g){const page=bayanOffsetPage(el,hit.start,g.width);if(page!==undefined)changePage(page);}
+    else{const box=range.getBoundingClientRect(),host=scrollHost();if(host)host.scrollBy({top:box.top-host.getBoundingClientRect().top-100,behavior:'instant'});else window.scrollBy({top:box.top-100,behavior:'instant'});}};
+   jump();
+   if(correction)setStatus('تصحيح إملائي محتمل: '+correction);else if(initial)setStatus(hit.kind==='full'?'تم الانتقال إلى العبارة المطابقة.':hit.kind==='reference'?'تم الانتقال إلى ذكر السورة.':'تم الانتقال إلى أقرب عبارة مطابقة في النص.');
   }
   return()=>{css.highlights?.delete('bayan-source-search')};
- },[markup,query,entry.id,personal.highlights,visual]);
+ },[markup,query,entry.id,personal.highlights,visual,paged,loading,prefs.size]);
  // Reuse the identical React element/HTML object across navigation, menus, and status updates.
  const sourceSheet=useMemo(()=> <div key={'reflow-'+prefs.size+'-'+paged} ref={article} className={'bayan-source-body '+(paged?'bayan-source-pages':'')} style={{'--bayan-reading-scale':`calc(${prefs.size/100} * var(--qk-bayan-scale,1))`} as React.CSSProperties} dangerouslySetInnerHTML={{__html:markup}}/>,[markup,paged,prefs.size]);
  const sheet=visual?<BayanOriginalPage url={bayanPdfUrl(entry)} page={originalPages[at]??1}/>:sourceSheet;
@@ -128,17 +143,17 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
   {recording&&<button className="bayan-btn bayan-recording" onClick={()=>void startRecord()}><Square size={18}/> إيقاف التسجيل • جاري التسجيل</button>}
   {scrolling&&<button className="bayan-btn" onClick={()=>setScrolling(false)}>إيقاف التمرير التلقائي</button>}
   {!entry.verified&&!visual&&<div className="bayan-caution">النص مستخرج من PDF ويحتاج مراجعة حرفية. <button onClick={()=>{setVisual(true);changePage(0)}}>قراءة الأصل</button></div>}
-  {!visual&&<div className="bayan-running-head" onCopy={e=>copyBayanEvent(e,entry)}><div className="bayan-running-name"><div className="bayan-running-author">الإمام ناصر محمد اليماني</div><div className="bayan-running-subtitle">المهدي المنتظر</div></div><h2>{entry.titleIsThread?'عنوان الموضوع: ':''}{entry.title}</h2></div>}
+  {!visual&&<div className="bayan-running-head" onCopy={e=>copyBayanEvent(e,entry)}><div className="bayan-running-name"><div className="bayan-running-author">الإمام ناصر محمد اليماني</div><div className="bayan-running-subtitle">المهدي المنتظر</div></div><h2>{entry.titleIsThread?'عنوان الموضوع: ':''}{entry.title}</h2><a className="bayan-source-permalink" href={entry.sourceUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={14}/>المصدر الأصلي للبيان</a></div>}
+  {status&&<div role="status" className="bayan-status" onClick={()=>setStatus('')}>{status}</div>}
   <div key={visual?'pdf-'+at:prefs.continuous?'continuous':'text'} className={'bayan-paper '+(!visual?'bayan-ornament bayan-source-paper':'')} onCopy={e=>{if(!e.defaultPrevented)copyBayanEvent(e,entry)}} onTouchStart={e=>{if(e.touches.length===2&&!visual){const a=e.touches[0],b=e.touches[1];pinch.current={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size:prefs.size,next:prefs.size};touch.current=null;}else if(e.touches.length===1)touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}} onTouchMove={e=>{const p=pinch.current;if(p&&e.touches.length===2){const a=e.touches[0],b=e.touches[1];p.next=clampBayanSize(p.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/Math.max(1,p.distance));}}} onTouchEnd={e=>{if(pinch.current){if(e.touches.length<2){const next=pinch.current.next;pinch.current=null;touch.current=null;if(next!==prefs.size)changePrefs({size:next});}return;}const t=touch.current;touch.current=null;if(!t||selection||(!visual&&prefs.continuous))return;const dx=e.changedTouches[0].clientX-t.x,dy=e.changedTouches[0].clientY-t.y;if(Math.abs(dx)>75&&Math.abs(dx)>Math.abs(dy)*1.6)go(at+(dx>0?1:-1));}} onTouchCancel={()=>{touch.current=null;pinch.current=null;}}>
    {!visual&&<>{loading?<p role="status">جاري تحميل البيان…</p>:sheet}{paged&&!loading&&<span className="bayan-ornament-page" aria-label="رقم الصفحة">{toArabicDigits(at+1)}</span>}</>}
    {visual&&<>{sheet}<div className="bayan-paper-footer"><a href={entry.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي · {entry.date}</a></div></>}
    {!visual&&<span className="bayan-print-reference">{entry.sourceUrl}</span>}
   </div>
-  {selection&&<div className="bayan-selection" onPointerDown={e=>e.preventDefault()} aria-label="خيارات النص المحدد">
+  {selection&&<div className="bayan-selection" onPointerDown={e=>e.preventDefault()} aria-label="خيارات النص المحدد"><div className="bayan-selection-heading"><strong>خيارات النص المحدد</strong><button aria-label="إغلاق خيارات التحديد" onClick={()=>{window.getSelection()?.removeAllRanges();setSelection('')}}><X size={19}/></button></div>
     <button onClick={()=>void copy(selection)}><Copy size={17}/>نسخ</button><button onClick={()=>{const links=personal.links[entry.id]??[];if(links.length)window.open(links[0],'_blank','noopener');else setStatus('لم يُضف رابط فيديو موثّق لهذا البيان بعد.')}}><Video size={17}/>رابط فيديو البيان</button>
     <button onClick={addLink}><Link2 size={17}/>إضافة رابط</button><button onClick={()=>setConfirmShort(selection)}>نسخ بالتاريخ فقط</button><button onClick={mark}><Highlighter size={17}/>تمييز</button><button onClick={note}><NotebookPen size={17}/>ملاحظة</button><button onClick={()=>void share()}><Share2 size={17}/>مشاركة</button>
   </div>}
-  {status&&<div role="status" className="bayan-status" onClick={()=>setStatus('')}>{status}</div>}
   {(visual||!prefs.continuous)&&count>0&&<div className="bayan-pagination"><button className="bayan-btn" disabled={at===0} onClick={()=>go(at-1)}><ChevronRight size={18}/>السابق</button><div className="bayan-page-info"><span dir="rtl">{toArabicDigits(at+1)} / {toArabicDigits(count)}</span>{!visual&&<div className="bayan-zoom-step" dir="ltr"><button type="button" aria-label="تصغير خط البيان" disabled={prefs.size<=BAYAN_MIN_SIZE} onClick={()=>changePrefs({size:clampBayanSize(prefs.size-4)})}>−</button><span>{toArabicDigits(prefs.size)}٪</span><button type="button" aria-label="تكبير خط البيان" disabled={prefs.size>=BAYAN_MAX_SIZE} onClick={()=>changePrefs({size:clampBayanSize(prefs.size+4)})}>+</button></div>}{!visual&&<a href={entry.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a>}</div><button className="bayan-btn" disabled={at===count-1} onClick={()=>go(at+1)}>التالي<ChevronLeft size={18}/></button></div>}
   {!visual&&prefs.continuous&&<div className="bayan-source-link"><a href={entry.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a></div>}
   <div className="bayan-index-bottom"><label>فهرس بيانات العام<select value={entry.id} onChange={e=>{const v=entries.find(x=>x.id===e.target.value);if(v)onOpen(v)}}>{yearOptions}</select></label><button className="bayan-btn" onClick={onBack}>الفهرس الكامل</button></div>
