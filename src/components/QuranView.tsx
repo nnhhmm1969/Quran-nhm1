@@ -1310,7 +1310,7 @@ export function QuranView({
       {/* Ayah/Word Options Menu + Smaller Attached Bayan Popover ("نافذة أصغر ولاصقة للنافذة نفسها") */}
       {contextMenu && (
         <div
-          className="qk-dialog-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-3 sm:p-4"
+          className="qk-dialog-overlay noon-context-overlay fixed inset-0 z-50 flex justify-center bg-black/25 p-3 sm:p-4"
           onClick={() => {
             setContextMenu(null);
             setBayanPopoverOpen(false);
