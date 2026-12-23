@@ -36,7 +36,7 @@ export function streak(data:HifzData,now=new Date()){
 // Recognition is a conservative navigation aid only; original displayed text never changes.
 function speechWords(t:string){return stripDiacriticsForSearch(t).replace(/[^\u0621-\u063A\u0641-\u064A\s]/gu,' ').split(/\s+/).filter(Boolean);}
 export function spokenPrefix(text:string,transcript:string):number{
- const expected=tokenizeAyahWords(text);const heard=speechWords(transcript);let h=0,count=0;
+ const expected=tokenizeAyahWords(text);const heard=speechWords(transcript);if(!heard.length)return 0;let h=0,count=0;
  for(const tok of expected){const normalized=speechWords(tok.word);if(normalized.length===0){count++;continue;}if(normalized.some((w,i)=>heard[h+i]!==w))break;h+=normalized.length;count++;}
  return count;
 }
@@ -61,4 +61,16 @@ export function compareRecitation(text:string,transcript:string):RecitationDiffe
   else{out.push({kind:'extra',heard:heard[--j]});}
  }
  return out.reverse();
+}
+
+// Do not choose the result that most resembles the expected verse. Only the
+// recognizer's primary final hypothesis, after a speech event, is eligible.
+export function confirmedRecitation(results:ArrayLike<{isFinal?:boolean;0?:{transcript?:string;confidence?:number}}>,speechDetected:boolean):string{
+ if(!speechDetected)return '';
+ return Array.from(results).filter(r=>r.isFinal===true).map(r=>{
+  const a=r[0];if(!a||typeof a.transcript!=='string')return '';
+  // Some browser engines report zero when confidence is unavailable.
+  if(typeof a.confidence==='number'&&a.confidence>0&&a.confidence<.45)return '';
+  return speechWords(a.transcript).length?a.transcript.trim():'';
+ }).filter(Boolean).join(' ');
 }
