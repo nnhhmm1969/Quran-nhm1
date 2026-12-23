@@ -192,7 +192,13 @@ export default function App() {
     document.documentElement.classList.toggle('dark', settings.darkMode);
   }, [settings.darkMode]);
 
-  useEffect(()=>{document.documentElement.style.fontSize=settings.uiFontSize+'px';},[settings.uiFontSize]);
+  const interfaceScope=activeSection==='forum'||activeSection==='notes'?activeSection:'home';
+  const uiTypography={...settings.typography?.home,...settings.typography?.[interfaceScope]};
+  const quranTypography=settings.typography?.[activeSection==='mushaf'?'mushaf':'quran'];
+  const bayanTypography=settings.typography?.bayan;
+  const fontNames={sindhi:'"KFGQPC Sindhi Naskh",Tahoma,Arial,sans-serif',messiri:'"El Messiri",Tahoma,Arial,sans-serif',system:'Tahoma,Arial,sans-serif',amiri:'"Amiri Quran",BayanNaskh,serif',noto:'BayanNaskh,"Amiri Quran",serif',original:'inherit'};
+  const fontName=(choice:keyof typeof fontNames|undefined,fallback:keyof typeof fontNames)=>fontNames[choice??fallback]||fontNames[fallback];
+  useEffect(()=>{document.documentElement.style.fontSize=(uiTypography.size??settings.uiFontSize)+'px';},[uiTypography.size,settings.uiFontSize]);
 
   // Initial load of Quran, Bayan, and Notes (with offline fallback)
   useEffect(() => {
@@ -203,7 +209,7 @@ export default function App() {
       const privateDevelopment = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
       const customText = loadLocalJson('qk_custom_text', false);
       const allowCachedText = privateDevelopment || !customText;
-      const readApprovedCache = () => allowCachedText ? loadOfflineQuran() : Promise.resolve(null);
+      const readApprovedCache = async () => {const cached=allowCachedText?await loadOfflineQuran():null;return cached&&((privateDevelopment&&customText)||cached.verses.filter(v=>!!v.openingBasmala).length===112)?cached:null;};
       try {
         if (settings.offlineEnabled || !navigator.onLine || (privateDevelopment && customText)) {
           const cached = await readApprovedCache();
@@ -515,7 +521,7 @@ export default function App() {
 
   const colorScope:SettingsScope=audioLibraryOpen?'audio':activeSection;
   const colors={...(colorScope==='forum'?FORUM_THEME:{}),...settings.themeColors,...(['quran','mushaf','hifz','audio','quranTools'].includes(colorScope)?settings.sectionColors?.quranHome:{}),...(colorScope==='home'?{}:settings.sectionColors?.[colorScope])};
-  const palette={...(colorScope==='bayan'&&settings.sectionColors?.bayan?.options?{'--bayan-custom-options':settings.sectionColors.bayan.options}:{}),'--qk-options':colors.options??(settings.darkMode?'#203c41':'#e3eff3'),'--qk-handle-size':Math.max(14,Math.min(30,settings.selectionHandleSize??20))+'px','--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{}),...(colors.paper?{'--qk-paper':colors.paper}:{}),...(colors.ornament?{'--qk-ornament':colors.ornament}:{}),...(colors.ornamentDetail?{'--qk-ornament-detail':colors.ornamentDetail}:{}),...(colors.surahPanel?{'--qk-surah-panel':colors.surahPanel}:{}),...(colors.verseMarker?{'--qk-verse-marker':colors.verseMarker}:{}),...(colors.selectionHandle?{'--qk-selection-handle':colors.selectionHandle}:{}),...(colors.selectionHighlight?{'--qk-selection-highlight':colors.selectionHighlight}:{})} as React.CSSProperties;
+  const palette={'--qk-ui-font':fontName(uiTypography.family,'sindhi'),'--qk-ui-weight':uiTypography.weight??700,'--qk-ui-leading':uiTypography.lineHeight??1.5,'--qk-quran-font':fontName(quranTypography?.family,'amiri'),'--qk-quran-leading':quranTypography?.lineHeight??(activeSection==='mushaf'?1.63:1.9),'--qk-bayan-scale':settings.bayanFontSize/16,'--qk-bayan-leading':bayanTypography?.lineHeight??1.85,...(bayanTypography?.family&&bayanTypography.family!=='original'?{'--qk-bayan-override-font':fontName(bayanTypography.family,'noto')}:{}),...(uiTypography.color?{'--qk-ui-ink':uiTypography.color}:{}),...(colorScope==='bayan'&&settings.sectionColors?.bayan?.options?{'--bayan-custom-options':settings.sectionColors.bayan.options}:{}),'--qk-options':colors.options??(settings.darkMode?'#203c41':'#65bdf4'),'--qk-handle-size':Math.max(14,Math.min(30,settings.selectionHandleSize??20))+'px','--qk-default-bg':settings.darkMode?'#0d1a1c':'#f6efe0','--qk-default-text':settings.darkMode?'#f1eae0':'#1a292b',...(colors.text?{'--qk-text':colors.text,'--qk-quran':colors.quran??colors.text}:{}),...(colors.background?{'--qk-bg':colors.background}:{}),...(colors.surface?{'--qk-surface':colors.surface}:{}),...(colors.accent?{'--qk-accent':colors.accent}:{}),...(colors.border?{'--qk-border':colors.border}:{}),...(colors.quran?{'--qk-quran':colors.quran}:{}),...(colors.divine?{'--qk-divine':colors.divine}:{}),...(colors.written?{'--qk-written':colors.written+'80'}:{}),...(colors.voice?{'--qk-voice':colors.voice+'80'}:{}),...(colors.both?{'--qk-both':colors.both+'80'}:{}),...(colors.paper?{'--qk-paper':colors.paper}:{}),...(colors.ornament?{'--qk-ornament':colors.ornament}:{}),...(colors.ornamentDetail?{'--qk-ornament-detail':colors.ornamentDetail}:{}),...(colors.surahPanel?{'--qk-surah-panel':colors.surahPanel}:{}),...(colors.verseMarker?{'--qk-verse-marker':colors.verseMarker}:{}),...(colors.selectionHandle?{'--qk-selection-handle':colors.selectionHandle}:{}),...(colors.selectionHighlight?{'--qk-selection-highlight':colors.selectionHighlight}:{})} as React.CSSProperties;
   return (
     <div style={palette} className={'qk-app min-h-screen flex transition-colors '+(colorScope==='forum'?'qk-forum-section ':'')+(colorScope==='bayan'?'qk-bayan-section ':'')+(colors.text?'qk-custom-text ':'')+(colors.surface?'qk-custom-surface ':'')+(colors.accent?'qk-custom-accent ':'')+(colors.border?'qk-custom-border ':'')}>
       {/* Right-Side Sidebar (RTL) */}
