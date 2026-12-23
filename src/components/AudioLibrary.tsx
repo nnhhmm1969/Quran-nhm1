@@ -1,3 +1,4 @@
+import {rankSmart} from '../utils/smartTextSearch';
 import {DelegationSignature} from './DelegationSignature';
 import {downloadSyncedAudio,officialSyncedUrl,SYNCED_AUDIO_ID,fetchAudioBlob,getRecording} from '../utils/recordedSync';
 import {useEffect,useRef,useState} from 'react';
@@ -5,7 +6,7 @@ import {Play,Pause,Square,X,Headphones,ChevronDown,Download,CheckCircle2,Heart,L
 import {SURAH_METADATA,getSurahMeta} from '../data/mushafMetadata';
 import {loadLocalAudio,saveLocalAudio,listLocalAudioSurahs,deleteLocalAudio,loadLocalJson,saveLocalJson} from '../utils/offlineStore';
 import type {ReciterConfig} from '../types';
-import {toArabicDigits} from '../utils/arabicText';
+import {toArabicDigits,fromArabicDigits} from '../utils/arabicText';
 import {normalizeArabicLoose} from '../utils/bayanMatcher';
 import {nextTrack,wholeSurahUrl,formatAudioTime as fmt,type LibraryFilter,type RepeatMode} from '../utils/audioLibraryModel';
 
@@ -84,8 +85,7 @@ export function AudioLibrary({open,onClose,onOpen,reciters,reciterId,onReciter,o
  };
  const remove=async(s:number)=>{try{await deleteLocalAudio(storageId,s);if(reciterId==='islam_sobhi')await deleteLocalAudio(reciterId,s);setSaved(v=>v.filter(x=>x!==s));setNotice('حُذف الملف الصوتي المحفوظ.');}catch{setNotice('تعذّر حذف الملف.');}};
  const list=tab==='queue'?queue:tab==='favorite'?favorites:tab==='saved'?saved.slice().sort((a,b)=>a-b):ALL;
- const normalized=normalizeArabicLoose(filter);
- const displayed=list.map(n=>getSurahMeta(n)).filter(s=>s&&(!normalized||normalizeArabicLoose(s.name).includes(normalized)||String(s.number)===filter||toArabicDigits(s.number)===filter));
+ const availableSurahs=list.map(n=>getSurahMeta(n)).filter((s):s is NonNullable<typeof s>=>!!s);const numericFilter=fromArabicDigits(filter.trim());const displayed=/^\d+$/.test(numericFilter)?availableSurahs.filter(s=>s.number===Number(numericFilter)):rankSmart(availableSurahs,filter,s=>s.name+' '+s.number);
  const selected=current??last?.surah??1;
  const title='سورة '+getSurahMeta(selected)?.name;
  const progress=task?.total?Math.min(100,Math.round(task.received/task.total*100)):null;
