@@ -1,7 +1,13 @@
 import { SurahMeta } from '../data/mushafMetadata';
-import { parseVerseQueryReference, stripDiacriticsForSearch } from './arabicText';
+import { parseVerseQueryReference, stripDiacriticsForSearch, fromArabicDigits } from './arabicText';
 import { QuranVerse } from './quranParser';
+import {createSmartTextMatcher} from './smartTextSearch';
 
+// Orthographic alternate index only; never change source text. Superscript alef can
+// correspond to a written alef in ordinary Arabic search.
+const expandedSearch=(t:string)=>stripDiacriticsForSearch(t.replace(/ـ?ٰ/gu,"ا"));
+const expandedCache=new WeakMap<QuranVerse,string>();
+const contains=(v:QuranVerse,q:string)=>{if(v.searchText.includes(q))return true;let value=expandedCache.get(v);if(value===undefined){value=expandedSearch(v.text);expandedCache.set(v,value)}return value.includes(q);};
 export interface SearchMatchItem {
   id: string;
   surah: number;
@@ -62,7 +68,7 @@ export function searchQuranExact(
   if (normalizedQuery.length >= 1) {
     for (const v of verses) {
       if (seen.has(v.id)) continue;
-      if (v.searchText.includes(normalizedQuery)) {
+      if (contains(v,normalizedQuery)) {
         seen.add(v.id);
         results.push({
           id: v.id,
@@ -115,13 +121,18 @@ export function searchQuranMode(verses:QuranVerse[],query:string,surahs:SurahMet
  if(mode==='partial'||parseVerseQueryReference(query,surahs))return direct;
  const needle=stripDiacriticsForSearch(query).trim();
  if(!needle)return [];
- if(mode==='exact')return direct.filter(r=>(' '+stripDiacriticsForSearch(r.text)+' ').includes(' '+needle+' '));
- const stop=new Set(['ما','من','في','عن','على','كيف','آيات','ايات','التي','موضوع']);
- const terms=[...new Set(needle.split(/\s+/).filter(t=>t.length>1&&!stop.has(t)))];
- const stems=terms.map(t=>t.length>=5?t.replace(/^(?:وال|بال|فال|كال|لل|ال)/,'').replace(/(?:ات|ون|ين|هما|هم|ها)$/,''):t);
+ if(mode==='exact')return direct.filter(r=>[stripDiacriticsForSearch(r.text),expandedSearch(r.text)].some(t=>(' '+t+' ').includes(' '+needle+' ')));
+ const typoRef=fromArabicDigits(query).trim().match(/^(.+?)\s+(\d{1,3})$/);
+ if(typoRef){const m=createSmartTextMatcher(typoRef[1].replace(/(?:^|\s)(سورة|سوره|آية|ايه)(?=\s|$)/g,'').trim());const candidates=surahs.map(s=>({s,hit:m.match(s.name)})).filter(x=>x.hit&&Number(typoRef[2])<=x.s.ayahCount).sort((a,b)=>b.hit!.score-a.hit!.score);
+  if(candidates.length&&(candidates.length===1||candidates[0].hit!.score>candidates[1].hit!.score)){const s=candidates[0].s;return searchQuranExact(verses,s.name+' '+typoRef[2],surahs).map(v=>({...v,reason:'تم تصحيح اسم السورة إلى '+s.name}));}}
+ const matcher=createSmartTextMatcher(query);
  const names=new Map(surahs.map(s=>[s.number,s.name]));
- if(!terms.length)return direct;
- return verses.map(v=>({v,score:(v.searchText.includes(needle)?100:0)+terms.filter((t,i)=>v.searchText.includes(t)||(stems[i].length>=3&&v.searchText.includes(stems[i]))).length*10}))
- .filter(x=>x.score>=Math.max(10,Math.ceil(terms.length*.6)*10)).sort((a,b)=>b.score-a.score)
- .map(({v,score})=>({id:v.id,surah:v.surah,ayah:v.ayah,surahName:names.get(v.surah)??String(v.surah),text:v.text,kind:score>=100?'exact':'related',reason:score<100?'صلة الكلمات محلياً':undefined}));
+ const directIds=new Set(direct.map(r=>r.id));
+ const matches=verses.flatMap(v=>{
+  const a=matcher.match(v.searchText),b=matcher.match(expandedSearch(v.text));const hit=(b?.score??0)>(a?.score??0)?b:a;
+  if(!hit&&!directIds.has(v.id))return [];
+  const score=hit?.score??220;
+  return [{v,score,hit}];
+ }).sort((a,b)=>b.score-a.score);
+ return matches.map(({v,hit,score})=>({id:v.id,surah:v.surah,ayah:v.ayah,surahName:names.get(v.surah)??String(v.surah),text:v.text,kind:score>=220?'exact':'related',reason:hit?.corrections.length?'تصحيح إملائي محتمل: '+hit.corrections.join('، '):hit?.kind==='partial'?'مطابقة جزئية':score<220?'صلة الكلمات محليًا':undefined}));
 }
