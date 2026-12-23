@@ -14,6 +14,7 @@ import {
   tokenizeAyahWords,
   parseVerseQueryReference,
   toArabicDigits,
+  fromArabicDigits,
 } from './arabicText';
 import {
   decodeQuranFileBytes,
@@ -128,6 +129,11 @@ test('Arabic text utilities preserve letter+diacritic units and whole-word divin
   assert.deepEqual(parseVerseQueryReference('2:255', SURAH_METADATA), { surah: 2, ayah: 255 });
   assert.deepEqual(parseVerseQueryReference('سورة الفاتحة آية ١', SURAH_METADATA), { surah: 1, ayah: 1 });
   assert.equal(toArabicDigits(255), '٢٥٥');
+  assert.equal(toArabicDigits(2007), '٢٠٠٧');
+  assert.equal(toArabicDigits('۰۱۲۳۴۵۶۷۸۹'), '٠١٢٣٤٥٦٧٨٩');
+  assert.equal(toArabicDigits('٢٠٠٧'), '٢٠٠٧');
+  assert.equal(fromArabicDigits('٢٠٠٧'), '2007');
+  assert.equal(fromArabicDigits('۲۰۰۷'), '2007');
 });
 
 test('Search engine matches un-diacritized queries and filters unverified references', () => {
