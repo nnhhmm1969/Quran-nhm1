@@ -40,7 +40,7 @@ export function BayanCorpusSearch({onOpenPdfPage,onGoToVerse,canDownload=false,r
     <button type="button" disabled={downloading} onClick={()=>void save(true)} className="noon-action inline-flex items-center gap-1"><Download size={16}/> تنزيل الكل مع PDF</button>
   </div>{download&&<p role="status" className="text-sm">{download}</p>}<a href={BAYAN_FORUM_URL} target="_blank" rel="noreferrer" className="text-xs underline">المصدر الأصلي في المنتدى</a></div>}
   {!request&&<form onSubmit={search} className="qk-wide-search-form flex flex-wrap gap-2">
-   <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="كلمة، عبارة، سؤال أو رقم آية" className="w-full min-w-0 min-h-14 px-3 rounded-xl border border-[#C8A24E] bg-white/80 dark:bg-[#0D1A1C]"/>
+   <input type="search" aria-label="البحث" value={query} onChange={e=>setQuery(e.target.value)} className="w-full min-w-0 min-h-14 px-3 rounded-xl border border-[#C8A24E] bg-white/80 dark:bg-[#0D1A1C]"/>
    <select aria-label="طريقة البحث" value={mode} onChange={e=>setMode(e.target.value as 'literal'|'partial'|'smart')} className="rounded-xl border border-[#C8A24E] px-2 bg-[#FAF3E1] dark:bg-[#132427]"><option value="smart">ذكي (تلقائي)</option><option value="literal">مطابق</option><option value="partial">جزئي</option></select>
    <button disabled={busy||!query.trim()} className="noon-action">{busy?'جاري البحث…':'بحث'}</button>
   </form>}
