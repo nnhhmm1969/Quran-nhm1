@@ -658,6 +658,8 @@ export function QuranView({
       .then(() => {
         if(generation!==audioGeneration.current){audio.pause();return;}
         applyInitialSeek();
+        // Hide selection handles only after playback actually begins.
+        setRange(null);setContextMenu(null);setBayanPopoverOpen(false);
         setAudioPlaying(true);
         setAudioLoading(false);
       })
