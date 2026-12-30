@@ -94,6 +94,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   delegationTips: true,
   delegationNotifications: false,
   uiFontSize: 16,
+  typography:{},
   bayanFontSize: 16,
   notesDefaultFilter: 'all',
   forumOldestFirst: false,
@@ -211,4 +212,11 @@ export async function loadTajweedAnnotations():Promise<import('./tajweedDisplay'
 }
 export async function saveTajweedAnnotations(data:import('./tajweedDisplay').TajweedDataset):Promise<void>{
  const db=await openDb();return await new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).put(data,'tajweed-annotations-v1');tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};});
+}
+
+export async function loadQuranEditions():Promise<import('./quranEditions').QuranEdition[]>{
+ try{const db=await openDb();return await new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readonly');const req=tx.objectStore(STORE_NAME).get('quran_editions_v1');req.onsuccess=()=>resolve(req.result??[]);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();});}catch{return [];}
+}
+export async function saveQuranEditions(editions:import('./quranEditions').QuranEdition[]):Promise<void>{
+ const db=await openDb();return new Promise((resolve,reject)=>{const tx=db.transaction(STORE_NAME,'readwrite');tx.objectStore(STORE_NAME).put(editions,'quran_editions_v1');tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};tx.onabort=()=>{db.close();reject(tx.error)};});
 }
