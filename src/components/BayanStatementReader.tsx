@@ -98,7 +98,7 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
   const initial=query===initialMatch?.text;
   const text=el.textContent??'';
   let hit=locateBayanMatch(text,needle,initial&&initialMatch?.letter,initial?initialMatch?.reference:undefined,initial&&preferReference);
-  let correction='';if(!initial&&(!hit||hit.kind==='partial')){const fuzzy=createSmartTextMatcher(needle).match(text);if(fuzzy?.corrections.length){const located=locateBayanMatch(text,fuzzy.corrections.join(' '));if(located){hit=located;correction=fuzzy.corrections.join('، ');}}}
+  let correction='';if((!initial||initialMatch?.search)&&(!hit||hit.kind==='partial')){const fuzzy=createSmartTextMatcher(needle).match(text);if(fuzzy?.words.length){const located=locateBayanMatch(text,fuzzy.words.join(' '),true);if(located&&located.words>=(hit?.words??0)){hit=located;correction=fuzzy.corrections.join('، ');}}}
   if(!hit){if(initial)setStatus('لم يُعثر على العبارة داخل نص البيان المتاح؛ راجع عنوان البيان أو المصدر الأصلي.');return;}
   const range=bayanTextRange(el,hit.start,hit.end);if(!range)return;
   const ranges=[range];
