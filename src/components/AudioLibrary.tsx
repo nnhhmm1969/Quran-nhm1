@@ -1,3 +1,5 @@
+import {officialAudioFile} from '../utils/audioExport';
+import {downloadBlob} from '../utils/bayanPersonal';
 import {rankSmart} from '../utils/smartTextSearch';
 import {DelegationSignature} from './DelegationSignature';
 import {downloadSyncedAudio,officialSyncedUrl,SYNCED_AUDIO_ID,fetchAudioBlob,getRecording} from '../utils/recordedSync';
@@ -22,7 +24,7 @@ export function AudioLibrary({open,onClose,onOpen,reciters,reciterId,onReciter,o
  const [offline,setOffline]=useState(!navigator.onLine);
  const orderRef=useRef(ALL),repeatRef=useRef<RepeatMode>('off'),speedRef=useRef(1),lastSave=useRef(0),activeRef=useRef<{surah:number;id:string}|null>(null);
  const storageId=reciterId==='islam_sobhi'?SYNCED_AUDIO_ID:reciterId;
- const refreshSaved=async()=>{try{const synced=await listLocalAudioSurahs(storageId);const older=reciterId==='islam_sobhi'?await listLocalAudioSurahs(reciterId):[];setSaved([...new Set([...synced,...older])]);}catch{setNotice('تعذر قراءة الملفات المحفوظة.');}};
+ const refreshSaved=async()=>{try{const synced=await listLocalAudioSurahs(storageId);setSaved(synced);}catch{setNotice('تعذر قراءة الملفات المحفوظة.');}};
  useEffect(()=>{void refreshSaved();},[reciterId,open]);
  useEffect(()=>{saveLocalJson('qk_audio_favorites_v1',favorites);},[favorites]);
  useEffect(()=>{saveLocalJson('qk_audio_queue_v1',queue);},[queue]);
@@ -43,7 +45,6 @@ export function AudioLibrary({open,onClose,onOpen,reciters,reciterId,onReciter,o
    const reciter=reciters.find(r=>r.id===id)??reciters[0];setReciterName(reciter?.name??'إسلام صبحي');
    try{
      let local=await loadLocalAudio(id==='islam_sobhi'?SYNCED_AUDIO_ID:id,surah);
-     if(!local&&id==='islam_sobhi')local=await loadLocalAudio(id,surah);
      if(g!==generation.current)return;
      if(urlRef.current)URL.revokeObjectURL(urlRef.current);urlRef.current=null;
      const template=reciter?.surahAudioUrlTemplate??reciter?.audioUrlTemplate;
@@ -98,10 +99,11 @@ export function AudioLibrary({open,onClose,onOpen,reciters,reciterId,onReciter,o
  return <><audio ref={ref} preload="none" style={{display:'none'}}/>{open?<div className="qka-library" dir="rtl"><header className="qka-header"><button className="qka-icon" aria-label="إغلاق" onClick={onClose}><X size={24}/></button><div><h1>القرآن بالصوت</h1><p>مكتبة التلاوات</p></div><button className="qka-icon" aria-label="إعدادات القراء" onClick={onSettings}><Settings size={22}/></button></header>
  <main className="qka-content"><div className="qka-reciter"><Headphones size={22}/><div><small>القارئ</small><select aria-label="اختر القارئ" value={reciterId} disabled={!!task} onChange={e=>{stop();onReciter(e.target.value);}}>{reciters.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></div><button className="qka-secondary" onClick={onSettings}>إضافة قارئ</button></div>
  {player}
+ <button className="qka-secondary w-full" disabled={!!task} onClick={async()=>{try{const reciter=reciters.find(r=>r.id===reciterId);const blob=reciterId==='islam_sobhi'?await officialAudioFile(selected):await loadLocalAudio(reciterId,selected)??await fetchAudioBlob(wholeSurahUrl(reciter,selected)??'');downloadBlob(blob,reciterId+'-'+String(selected).padStart(3,'0')+(blob.type.includes('wav')?'.wav':blob.type.includes('ogg')?'.ogg':blob.type.includes('mp4')?'.m4a':'.mp3'));setNotice('طُلب حفظ ملف السورة على جهازك.');}catch(e){setNotice((e as Error).message)}}}><Download size={18}/> تنزيل ملف السورة إلى الجهاز</button>
  <div className="qka-library-heading"><div><h2>مكتبة السور</h2><p>{offline?<><WifiOff size={14}/> دون إنترنت</>:saved.length+' من 114 سورة محفوظة'}</p></div><button className="qka-secondary" disabled={!!task||offline} onClick={()=>void downloadMany(ALL.filter(s=>!saved.includes(s)))}><Download size={17}/> تنزيل الكل</button></div>
  {task&&<div className="qka-download" role="status"><div><strong>تنزيل {getSurahMeta(task.surah)?.name}</strong><button onClick={()=>downloadAbort.current?.abort()} aria-label="إيقاف التنزيل"><X size={18}/></button></div><progress max={100} value={progress??undefined}/><small>{progress===null?(task.received/1048576).toFixed(1)+' MB':progress+'%'} · {task.done} / {task.count}</small></div>}
  {notice&&<p className="qka-notice" role="status">{notice}</p>}
- <div className="qka-search"><Search size={19}/><input type="search" placeholder="ابحث عن سورة أو رقمها" aria-label="البحث عن سورة" value={filter} onChange={e=>setFilter(e.target.value)}/></div>
+ <div className="qka-search"><Search size={19}/><input type="search" aria-label="البحث عن سورة" value={filter} onChange={e=>setFilter(e.target.value)}/></div>
  <div className="qka-tabs" role="tablist">{([['all','كل السور'],['saved','المحفوظة'],['favorite','المفضلة'],['queue','قائمة التشغيل']] as const).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div>
  {tab==='queue'&&queue.length>0&&<button className="qka-secondary qka-queue-play" onClick={()=>void play(queue[0],1,reciterId,0,queue)}><Play size={17}/> تشغيل القائمة ({queue.length})</button>}
  <div className="qka-list">{displayed.length?displayed.map(s=>s&&<div key={s.number} className={'qka-row '+(current===s.number?'qka-current':'')}><button className="qka-row-play" aria-label={'تشغيل سورة '+s.name} onClick={()=>current===s.number?toggle():void play(s.number,1,reciterId,0,tab==='queue'?queue:tab==='saved'?list:tab==='favorite'?list:ALL)}><span className="qka-num">{toArabicDigits(s.number)}</span><span className="qka-row-text"><strong>سورة {s.name}</strong><small>{toArabicDigits(s.ayahCount)} آية {saved.includes(s.number)?' · محفوظة':''}</small></span>{current===s.number&&playing?<Pause size={17}/>:<Play size={17}/>}</button><button className={'qka-icon '+(favorites.includes(s.number)?'qka-active':'')} aria-label={'مفضلة '+s.name} onClick={()=>toggleFavorite(s.number)}><Heart size={18} fill={favorites.includes(s.number)?'currentColor':'none'}/></button><button className={'qka-icon '+(queue.includes(s.number)?'qka-active':'')} onClick={()=>toggleQueue(s.number)} aria-label={'قائمة التشغيل '+s.name}><ListPlus size={19}/></button>{saved.includes(s.number)?<button className="qka-icon qka-saved" aria-label={'حذف تنزيل '+s.name} onClick={()=>{if(confirm('حذف التلاوة المحفوظة من الجهاز؟'))void remove(s.number);}}>{tab==='saved'?<Trash2 size={18}/>:<CheckCircle2 size={19}/>}</button>:<button className="qka-icon" disabled={!!task||offline} aria-label={'تنزيل '+s.name} onClick={()=>void downloadMany([s.number])}>{task?.surah===s.number?<LoaderCircle className="animate-spin" size={18}/>:<Download size={19}/>}</button>}</div>):<div className="qka-empty"><ListMusic size={30}/><p>{filter?'لا توجد نتائج مطابقة':tab==='saved'?'نزّل سورة لتجدها هنا':tab==='favorite'?'أضف السور المفضلة بالقلب':'أضف السور إلى قائمة التشغيل'}</p></div>}</div>
