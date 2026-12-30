@@ -121,7 +121,7 @@ function ForumDevelopment({oldestFirst=false}:{oldestFirst?:boolean}) {
   }
 
   return (
-    <section aria-label="منتديات البشرى الإسلامية" className="forum-development space-y-5"><input type="search" aria-label="البحث في المنتدى المحلي" placeholder="ابحث في المشاركات…" value={forumQuery} onChange={e=>setForumQuery(e.target.value)} className="bayan-input"/>{forumQuery&&<p>{visible.length} نتيجة</p>}
+    <section aria-label="منتديات البشرى الإسلامية" className="forum-development space-y-5"><input type="search" aria-label="البحث في المنتدى المحلي" value={forumQuery} onChange={e=>setForumQuery(e.target.value)} className="bayan-input"/>{forumQuery&&<p>{visible.length} نتيجة</p>}
       <div className="rounded-3xl bg-gradient-to-l from-[#135D66] via-[#1B7580] to-[#C8A24E] p-[2px] shadow-md">
         <div className="rounded-[22px] bg-[#FBF6E8] dark:bg-[#132427] px-5 py-6 sm:px-7">
           <div className="flex items-start gap-4">
