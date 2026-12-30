@@ -121,10 +121,9 @@ function SmartSearchPanel({
         <div className="flex gap-2 flex-wrap">{([['smart','ذكي (تلقائي)'],['exact','مطابق'],['partial','جزئي']] as const).map(([m,label])=><button type="button" key={m} aria-pressed={mode===m} className={'noon-action '+(m===mode?'!bg-[#135D66] !text-white':'')} onClick={()=>{setMode(m);setSearched(false);}}>{label}</button>)}</div>
         <form onSubmit={runSearch} className="qk-wide-search-form flex flex-col gap-2.5">
           <input
-            type="search"
+            type="search" aria-label="البحث"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="اكتب كلمة، عبارة، اسم السورة ورقم الآية، أو موضوعًا..."
             className="w-full min-w-0 flex-1 h-14 px-4 rounded-xl bg-white/95 dark:bg-[#0D1A1C] border border-[#C8A24E] text-sm focus:outline-none focus:ring-2 focus:ring-[#135D66]"
           />
           <button
