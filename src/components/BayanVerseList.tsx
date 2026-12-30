@@ -70,7 +70,7 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
  return <div className="space-y-2">
    <p className="text-xs font-semibold text-[#135D66] dark:text-[#68C7D2]">{query.label} · {toArabicDigits(displayed.length)} نتيجة</p>
 
-   {items.length>15&&<label className="flex items-center gap-1.5 border border-[#C8A24E]/60 rounded-lg px-2 bg-white/80 dark:bg-[#172B2E]"><Search size={14}/><input type="search" aria-label="بحث في البيانات المرتبطة" value={filter} onChange={e=>{setFilter(e.target.value);setVisible(12)}} placeholder="بحث بالعنوان أو السنة" className="w-full min-w-0 h-9 bg-transparent text-xs outline-none"/></label>}
+   {items.length>15&&<label className="flex items-center gap-1.5 border border-[#C8A24E]/60 rounded-lg px-2 bg-white/80 dark:bg-[#172B2E]"><Search size={14}/><input type="search" aria-label="بحث في البيانات المرتبطة" value={filter} onChange={e=>{setFilter(e.target.value);setVisible(12)}} className="w-full min-w-0 h-9 bg-transparent text-xs outline-none"/></label>}
    {displayed.slice(0,visible).map(({item,number})=>{
     const key=keyOf(item),seen=visited.includes(key);
     return <div key={key} className="bayan-linked-result"><button type="button" onClick={()=>open(item,number)} aria-label={'البيان '+number+' '+item.title+(seen?'، سبق فتحه':'')} className={'w-full text-right flex gap-2 items-start rounded-xl border p-2.5 '+(last===key?'border-[#135D66] bg-[#D7ECEE] dark:bg-[#17484F]':'border-[#C8A24E]/50 bg-white/85 dark:bg-[#172B2E]')}>
