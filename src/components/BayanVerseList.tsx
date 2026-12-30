@@ -26,6 +26,8 @@ const scopeCache=new Map<string,ScopedBayanStatement[]>();
 export function BayanVerseList({query}:{query:BayanScopeQuery}){
  const queryKey=JSON.stringify(query);
  const scopeKey=Array.from(queryKey).reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619),2166136261).toString(36);
+ const [dates,setDates]=useState<Map<string,string>>(new Map());
+ useEffect(()=>{getBayanCatalog().then(c=>setDates(new Map(c.map(e=>[e.sourceUrl,e.date])))).catch(()=>{})},[]);
  const [items,setItems]=useState<ScopedBayanStatement[]>([]),[ready,setReady]=useState(false),[error,setError]=useState(false);
  const [progress,setProgress]=useState({done:0,total:22});
  const [filter,setFilter]=useState(''),[visible,setVisible]=useState(12);
@@ -73,7 +75,7 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
     const key=keyOf(item),seen=visited.includes(key);
     return <div key={key} className="bayan-linked-result"><button type="button" onClick={()=>open(item,number)} aria-label={'البيان '+number+' '+item.title+(seen?'، سبق فتحه':'')} className={'w-full text-right flex gap-2 items-start rounded-xl border p-2.5 '+(last===key?'border-[#135D66] bg-[#D7ECEE] dark:bg-[#17484F]':'border-[#C8A24E]/50 bg-white/85 dark:bg-[#172B2E]')}>
       <span className="shrink-0 rounded-full bg-[#135D66] text-white font-bold text-xs min-w-7 h-7 px-1 flex items-center justify-center">{toArabicDigits(number)}</span>
-      <span className="min-w-0 flex-1 space-y-1"><span className="block text-xs font-semibold leading-relaxed text-[#135D66] dark:text-[#68C7D2]">{item.title}</span><span className="block text-[11px] text-[#675425] dark:text-[#E8D39B]">عام {toArabicDigits(item.year)}{item.match.full?' · مطابق كاملًا':item.match.kind==='partial'?' · '+toArabicDigits(Math.round(100*item.match.longest/item.match.totalWords))+'٪ متصل':item.match.kind==='named'?' · ذكر اسم السورة':' · كلمات متفرقة'}{' · '+toArabicDigits(item.occurrences)+' تكرار'}</span></span>
+      <span className="min-w-0 flex-1 space-y-1"><span className="block text-xs font-semibold leading-relaxed text-[#135D66] dark:text-[#68C7D2]">{item.title}</span><span className="block text-[11px] text-[#675425] dark:text-[#E8D39B]">{dates.get(item.sourceUrl)?toArabicDigits(dates.get(item.sourceUrl)!):'عام '+toArabicDigits(item.year)}{item.match.full?' · مطابق كاملًا':item.match.kind==='partial'?' · '+toArabicDigits(Math.round(100*item.match.longest/item.match.totalWords))+'٪ متصل':item.match.kind==='named'?' · ذكر اسم السورة':' · كلمات متفرقة'}{' · '+toArabicDigits(item.occurrences)+' تكرار'}</span></span>
       {seen&&<CheckCircle2 size={16} className="shrink-0 text-green-700 dark:text-green-300" aria-label="سبق فتحه"/>}
     </button>{item.sourceUrl&&<a className="bayan-linked-source" href={item.sourceUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={13}/>المصدر الأصلي</a>}</div>
    })}
