@@ -86,10 +86,9 @@ export function QuranIndexDrawer({
       {tab === 'surahs' && (
         <div className="space-y-3">
           <input
-            type="search"
+            type="search" aria-label="البحث"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
-            placeholder="تصفية باسم السورة أو رقمها..."
             className="w-full h-10 px-3.5 rounded-xl bg-white/90 dark:bg-[#0D1A1C] border border-[#C8A24E]/55 text-sm"
           />
           <div className="qk-index-table">
