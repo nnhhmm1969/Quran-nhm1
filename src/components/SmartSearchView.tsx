@@ -1,3 +1,4 @@
+import type {BayanScopeQuery} from '../utils/bayanScopeSearch';
 import {SearchHighlight} from './SearchHighlight';
 import { BayanCorpusSearch } from './BayanCorpusSearch';
 import { useState,useEffect } from 'react';
@@ -14,7 +15,7 @@ interface SmartSearchViewProps {
   quranLoaded: boolean;
   verses: QuranVerse[];
   onGoToVerse: (surah: number, ayah: number) => void;
-  onOpenPdfPage: (id:string,page:number)=>void;
+  onOpenPdfPage: (id:string,page:number,match?:BayanScopeQuery)=>void;
 }
 
 export function SmartSearchView(props:SmartSearchViewProps){
@@ -70,7 +71,7 @@ function SmartSearchPanel({
     // 2. Run thematic/natural language search when query has spaces (and isn't a direct Surah/Ayah ref) or yields no literal matches
     const isDirectRef = Boolean(parseVerseQueryReference(trimmed, SURAH_METADATA));
     const looksNaturalLanguage = (!isDirectRef && trimmed.split(/\s+/).length >= 2) || exact.length === 0;
-    if (mode==='smart' && semanticEnabled && looksNaturalLanguage) {
+    if (mode==='smart' && semanticEnabled && looksNaturalLanguage && !exact.some(r=>r.kind==='exact')) {
       await fetchThematicMatches(trimmed, new Set(exact.map((r) => r.id)));
     } else {
       setRelatedResults([]);
@@ -155,7 +156,7 @@ function SmartSearchPanel({
               <h3 className="font-display-ar font-bold text-lg">
                 نتائج القرآن ({toArabicDigits(exactResults.length)})
               </h3>
-              {mode==='smart'&&semanticEnabled&&query.trim() && relatedResults.length === 0 && !loadingSemantic && (
+              {mode==='smart'&&semanticEnabled&&query.trim() && !exactResults.some(r=>r.kind==='exact') && relatedResults.length === 0 && !loadingSemantic && (
                 <button
                   type="button"
                   onClick={() =>
