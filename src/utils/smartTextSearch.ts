@@ -47,3 +47,11 @@ export function rankSmart<T>(items:readonly T[],query:string,text:(item:T)=>stri
  if(!query.trim())return [...items];const matcher=createSmartTextMatcher(query);
  return items.map(item=>({item,match:matcher.match(text(item))})).filter(x=>x.match).sort((a,b)=>b.match!.score-a.match!.score).map(x=>x.item);
 }
+
+/** In the default search, show the exact tier if present, then the partial
+ * tier, and only fall back to fuzzy matches when neither exists. */
+export function bestSearchTier<T>(items:readonly T[],score:(item:T)=>number):T[]{
+ const max=items.reduce((m,item)=>Math.max(m,score(item)),0);
+ const min=max>=300?300:max>=220?220:0;
+ return items.filter(item=>score(item)>=min);
+}
