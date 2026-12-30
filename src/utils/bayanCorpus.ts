@@ -2,7 +2,7 @@ import type { BayanPdfSummary, MatchedBayanQuote, PdfCitationRef } from '../type
 import { normalizeArabicLoose } from './bayanMatcher';
 import { parseVerseQueryReference } from './arabicText';
 import { SURAH_METADATA } from '../data/mushafMetadata';
-import {createSmartTextMatcher} from './smartTextSearch';
+import {createSmartTextMatcher,bestSearchTier} from './smartTextSearch';
 
 export const BAYAN_FORUM_URL = 'https://nasser-alyamani.org/forumdisplay.php?f=33';
 export const BAYAN_CACHE = 'bayan-source-2005-2026-v1';
@@ -11,7 +11,7 @@ export const SOURCE_BASE = BASE+'source-v1/';
 type CorpusDoc = BayanPdfSummary & {year:number;bytes:number;indexBytes:number};
 export type CorpusPage = {id:string;title:string;html:string;t:string;r:string[];u:string[];htmlSha256:string;textSha256:string;sourceSha256:string};
 type VerseLinks = Record<string,[number,number][]>;
-export type CorpusHit = PdfCitationRef & {score:number;refs:string[];sourceUrl?:string;corrections?:string[]};
+export type CorpusHit = PdfCitationRef & {score:number;refs:string[];sourceUrl?:string;corrections?:string[];matchText?:string};
 const yearOf = (id:string) => /^bayan-(20\d\d)$/.exec(id)?.[1];
 export const isCorpusPdf = (id:string) => !!yearOf(id);
 export const corpusPdfUrl = (id:string, page=1) => BASE+'bayanat_for_'+yearOf(id)+'.pdf#page='+page;
@@ -82,13 +82,13 @@ export async function searchCorpus(query:string,mode:'literal'|'partial'|'smart'
    const hit=matcher.match(p.t);if(!hit||(mode==='literal'&&hit.kind!=='exact')||(mode==='partial'&&hit.kind==='smart'))return;
    const score=hit.score;
    const entry=byId.get(p.id);if(!entry||entry.year!==doc.year||entry.sourcePage!==i+1)return;
-   hits.push({pdfId:doc.id,title:entry.title,pageNumber:entry.sourcePage,excerpt:excerpt(p.t,hit.words.length?hit.words:tokens.length?tokens:[needle]),score,corrections:hit.corrections,refs:p.r,sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication});
+   hits.push({pdfId:doc.id,title:entry.title,pageNumber:entry.sourcePage,excerpt:excerpt(p.t,hit.words.length?hit.words:tokens.length?tokens:[needle]),score,matchText:hit.words.join(' '),corrections:hit.corrections,refs:p.r,sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication});
   });
   hits.sort((a,b)=>b.score-a.score);hits.splice(limit);
   onProgress?.(k+1,docs.length);
   await new Promise(resolve=>setTimeout(resolve,0));
  }
- return hits;
+ return mode==='smart'?bestSearchTier(hits,x=>x.score):hits;
 }
 export async function quotesForCorpusVerse(id:string,limit=30):Promise<MatchedBayanQuote[]>{
  const refs=(await getVerseLinks())[id]??[];
