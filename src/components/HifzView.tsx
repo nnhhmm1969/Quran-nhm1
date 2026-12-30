@@ -7,7 +7,7 @@ import {tokenizeAyahWords,toArabicDigits} from '../utils/arabicText';
 import type {QuranVerse} from '../utils/quranParser';
 import type {AppSettings,ReciterConfig} from '../types';
 import {dailyQueue,dueVerses,dayKey,streak,loadHifz,rateVerse,parseHifz,HIFZ_KEY,spokenPrefix,confirmedRecitation,compareRecitation,type RecitationDifference,type Rating,type HifzData} from '../utils/hifz';
-import {getRecording,makeRecordedTimeline,localSyncedAudio,downloadSyncedAudio,recordedAtTime} from '../utils/recordedSync';
+import {getRecording,makeRecordedTimeline,localSyncedAudio,downloadSyncedAudio,recordedAtTime,verifiedStreamingUrl} from '../utils/recordedSync';
 import {AyahMedallion} from './AyahMedallion';
 
 type Props={verses:QuranVerse[];settings:AppSettings;reciters:ReciterConfig[];initial?:string;initialTab?:'practice'|'review';onExit:()=>void;onSettings:()=>void;onRead:(v:QuranVerse)=>void;onRecord:(v:QuranVerse)=>void};
@@ -69,7 +69,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
     const ay=timeline.ayahs.find(x=>x.verseId===v.id);
     if(wordIndex!==undefined){const w=ww.find(x=>x.wordIndex===wordIndex);if(!w)throw Error('لا يتوفر توقيت موثوق لهذه الكلمة. جرّب سماع الآية.');from=w.startSec;end=w.endSec;}
     else if(ay){from=ay.startSec;end=ay.endSec;}else if(ww.length&&ww.length===tokens.filter(t=>!t.isStandaloneWaqf).length){from=ww[0].startSec;end=Math.max(...ww.map(w=>w.endSec));}else throw Error('لا تتوفر حدود زمنية مطابقة لهذه الآية.');
-    const local=await localSyncedAudio(v.surah);if(generation!==audioGen.current)return;if(local){resource=URL.createObjectURL(local);urlRef.current=resource;}else{if(!navigator.onLine)throw Error('نزّل تسجيل السورة وتوقيته أولًا للاستماع دون إنترنت.');resource=meta.url;}
+    const local=await localSyncedAudio(v.surah);if(generation!==audioGen.current)return;if(local){resource=URL.createObjectURL(local);urlRef.current=resource;}else{if(!navigator.onLine)throw Error('نزّل تسجيل السورة وتوقيته أولًا للاستماع دون إنترنت.');resource=await verifiedStreamingUrl(v.surah);}
     if(meta.estimated)setNotice('بعض توقيتات الكلمات من المصدر تقديرية، لا تستخدمها لتصحيح التلاوة آليًا.');
    }else{
     const template=reciter?.audioUrlTemplate;if(!template||! /\{ayah(?:3)?\}/.test(template)||wordIndex!==undefined)throw Error('هذا القارئ لا يملك ملف آية مستقلًا أو توقيتًا مطابقًا لهذا الاختيار.');

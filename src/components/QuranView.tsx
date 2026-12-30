@@ -9,7 +9,7 @@ import {exactTajweedWords,localTajweed,tajweedColor,type TajweedDataset} from '.
 import {loadTajweedAnnotations} from '../utils/offlineStore';
 import {useBackLayer,requestAppBack} from '../utils/backNavigation';
 import {MushafLeaf,LEAF_WIDTH,LEAF_HEIGHT} from './MushafLeaf';
-import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSelectionBounds,downloadSyncedAudio,localSyncedAudio,officialSyncedUrl,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
+import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSelectionBounds,downloadSyncedAudio,localSyncedAudio,verifiedStreamingUrl,officialAudioAvailable,officialAudioAudit,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
 import { noteCoversVerse, noteHighlight } from '../utils/readingEnhancements';
 import { ReadingSizeControl } from './ReadingSizeControl';
 import { corpusVerseIds } from '../utils/bayanCorpus';
@@ -260,6 +260,8 @@ export function QuranView({
   const [exportTarget,setExportTarget]=useState<{surah:number;ayah:number;endSurah:number;endAyah:number}|null>(null);
   const [exportFormat,setExportFormat]=useState<'mp3'|'wav'>('mp3');
   const [exportBusy,setExportBusy]=useState(false),[exportError,setExportError]=useState('');
+  const [surahFile,setSurahFile]=useState<{blob:Blob;name:string}|null>(null);
+  const [surahExportBusy,setSurahExportBusy]=useState(false);
   const [exportFiles,setExportFiles]=useState<{name:string;blob:Blob}[]>([]);
   const prepareExport=async()=>{if(!exportTarget)return;setExportBusy(true);setExportFiles([]);setExportError('');try{
     const files:{name:string;blob:Blob}[]=[];
@@ -549,20 +551,21 @@ export function QuranView({
     const customUrl = template?.replaceAll("{surah3}",String(targetSurah).padStart(3,"0")).replaceAll("{ayah3}",String(ayah).padStart(3,"0")).replaceAll("{surah}",String(targetSurah)).replaceAll("{ayah}",String(ayah));
     let local=saved;let audioUrl:string|undefined;let sync:ReturnType<typeof makeRecordedTimeline>={words:[],ayahs:[]};let notice='';let clipEnd:number|undefined;
     if(reciter?.id==="islam_sobhi"){
-      const matched=await localSyncedAudio(targetSurah);
       try{
+        if(!officialAudioAvailable(targetSurah))throw Error('هذه السورة غير متوفرة في تسجيل إسلام صبحي المدقّق. لن يُشغَّل صوت قارئ آخر.');
+        const matched=await localSyncedAudio(targetSurah);
         const m=await getRecording(targetSurah);
         sync=makeRecordedTimeline(verses.filter(v=>v.surah===targetSurah),m);
-        local=matched;audioUrl=matched?undefined:m.url;
-        notice=sync.words.length?'توقيت الكلمات من التسجيل نفسه · MP3Quran'+(m.estimated?' (بعض المواضع تقديرية)':''):sync.ayahs.length?'توقيت الآيات من التسجيل نفسه':'لا تتوفر توقيتات لهذا التسجيل';
-      }catch{
-        local=matched;audioUrl=local?undefined:officialSyncedUrl(targetSurah);notice='التوقيت المطابق غير متاح؛ تشغيل دون تظليل تقديري.';
+        local=matched;audioUrl=matched?undefined:await verifiedStreamingUrl(targetSurah);
+        notice=sync.words.length?'توقيت الكلمات من التسجيل نفسه · MP3Quran'+(m.estimated?' (بعض المواضع تقديرية)':''):'توقيت الآيات من التسجيل نفسه';
+      }catch(err){
+        if(generation===audioGeneration.current){setPlayingSurah(targetSurah);setAudioError((err as Error).message);setAudioLoading(false);setRecorded({words:[],ayahs:[]});setSyncMode('none');}return;
       }
       if(seekTarget){
         const targetEnd=selectedEnd&&selectedEnd.surah===targetSurah?selectedEnd:{ayah:selectedEnd?getSurahMeta(targetSurah)?.ayahCount??ayah:ayah,wordIndex:selectedEnd?undefined:targetWord};
         const b=recordedSelectionBounds(sync,verses.filter(v=>v.surah===targetSurah),{ayah,wordIndex:targetWord},targetEnd);
         if(!b){if(generation===audioGeneration.current){setAudioError('لا تتوفر حدود صوتية مطابقة للتحديد. لن تُشغَّل آيات أخرى بدلًا منه.');setAudioLoading(false);}return;}
-        seekSeconds=Math.max(0,b.start+introOffsetSec);clipEnd=Math.max(seekSeconds,b.end+introOffsetSec);
+        seekSeconds=b.start;clipEnd=b.end;
       }
     }else{audioUrl=customUrl;notice='هذا القارئ لا يملك توقيتات مطابقة بعد.';}
     if(generation!==audioGeneration.current)return;
@@ -634,6 +637,7 @@ export function QuranView({
       if(ayahMode&&ayah<(getSurahMeta(targetSurah)?.ayahCount??0)){void startOrSeekSurahAudio(targetSurah,0,ayah+1);return;}
       setAudioPlaying(false);setAudioCurrentTime(0);
     };
+    audio.onplay=()=>{if(clipEnd!==undefined&&audio.currentTime<clipEnd-.06)finished=false;};
     audio.ontimeupdate=()=>{
       if(generation!==audioGeneration.current)return;
       setAudioCurrentTime(audio.currentTime);
@@ -667,7 +671,7 @@ export function QuranView({
 
   const togglePlayPause = () => {
     if(audioLoading)return;
-    if (!audioRef.current || playingSurah !== currentSurah) {
+    if (!audioRef.current) {
       startOrSeekSurahAudio(currentSurah, 0);
       return;
     }
@@ -675,6 +679,7 @@ export function QuranView({
       audioRef.current.pause();
       setAudioPlaying(false);
     } else {
+      const clip=clipBoundsRef.current;if(clip&&audioRef.current.currentTime>=clip.end-.08)audioRef.current.currentTime=clip.start;
       audioRef.current
         .play()
         .then(() => setAudioPlaying(true))
@@ -683,7 +688,7 @@ export function QuranView({
   };
 
   const stopAudio = () => {
-    audioGeneration.current++;clipBoundsRef.current=null;setAudioLoading(false);
+    audioGeneration.current++;clipBoundsRef.current=null;setContinueClip(null);setAudioLoading(false);
     if (audioRef.current) {
       audioRef.current.pause();
       if(audioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(audioRef.current.src.split("#")[0]);
@@ -1154,9 +1159,10 @@ export function QuranView({
             <button type="button" className="noon-action" aria-expanded={audioExpanded} aria-label="خيارات التلاوة" onClick={()=>setAudioExpanded(v=>!v)}><ChevronDown size={18} style={{transform:audioExpanded?'rotate(180deg)':undefined}}/></button>
             <button type="button" className="noon-action" onClick={stopAudio} aria-label="إيقاف التلاوة"><Square size={16}/></button>
           </div>
-          {continueClip&&<button className="noon-action w-full" onClick={()=>void startOrSeekSurahAudio(continueClip.surah,continueClip.end,continueClip.ayah)}>إكمال القراءة بعد التحديد</button>}
+          {chosenReciter?.id==='islam_sobhi'&&!officialAudioAvailable(playingSurah??currentSurah)&&<p className="text-xs text-amber-700 dark:text-amber-300">لم يُعتمد تسجيل لهذه السورة بصوت إسلام صبحي. <a className="underline" href="https://archive.org/details/islamsobhiquran" target="_blank" rel="noreferrer">مصدر مرشح للمراجعة، غير مدقّق</a></p>}
+          {continueClip&&<button className="noon-action w-full" onClick={()=>{const atEnd=audioDuration>0&&continueClip.end>=audioDuration-.15;if(atEnd&&continueClip.surah<114)void startOrSeekSurahAudio(continueClip.surah+1,0,1);else if(!atEnd)void startOrSeekSurahAudio(continueClip.surah,continueClip.end,continueClip.ayah);else stopAudio();}}>إكمال القراءة بعد التحديد</button>}
           {audioExpanded&&<div className="flex flex-wrap items-center justify-between gap-2">
-            {chosenReciter?.id==="islam_sobhi" && <button className="noon-action" onClick={async()=>{try{await downloadSyncedAudio(currentSurah);setAudioError("تم حفظ التلاوة على الجهاز");}catch{setAudioError("تعذر التنزيل من المصدر. يمكنك إضافة الملف من الإعدادات.");}}}>حفظ صوت السورة دون إنترنت</button>}{chosenReciter?.id==="islam_sobhi"&&<button className="noon-action" onClick={async()=>{try{downloadBlob(await officialAudioFile(playingSurah??currentSurah),"Islam-Sobhi-"+(playingSurah??currentSurah)+".mp3");}catch(e){setAudioError((e as Error).message);}}}>تنزيل ملف السورة MP3</button>}
+            {chosenReciter?.id==="islam_sobhi" && <button className="noon-action" onClick={async()=>{try{await downloadSyncedAudio(currentSurah);setAudioError("تم حفظ التلاوة على الجهاز");}catch{setAudioError("تعذر التنزيل من المصدر. يمكنك إضافة الملف من الإعدادات.");}}}>حفظ صوت السورة دون إنترنت</button>}{chosenReciter?.id==="islam_sobhi"&&<button className="noon-action" disabled={surahExportBusy} onClick={async()=>{const n=playingSurah??currentSurah;setSurahExportBusy(true);setSurahFile(null);try{setSurahFile({blob:await officialAudioFile(n),name:"Islam-Sobhi-"+n+".mp3"});}catch(e){setAudioError((e as Error).message);}finally{setSurahExportBusy(false)}}}>{surahExportBusy?"جارٍ تجهيز ملف السورة…":"تنزيل ملف السورة MP3"}</button>}{surahFile&&<button className="noon-action" onClick={()=>downloadBlob(surahFile.blob,surahFile.name)}>حفظ ملف السورة على الجهاز</button>}
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"

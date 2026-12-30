@@ -76,7 +76,7 @@ export const DEFAULT_RECITERS: ReciterConfig[] = [
     id: 'islam_sobhi',
     name: 'إسلام صبحي',
     isDefault: true,
-    surahAudioUrlTemplate: 'https://way2quran.com/ar/reciters/islam-sobhi',
+    surahAudioUrlTemplate: 'https://cdn.mp3quran.net/audio/islam-sobhi/r1/{surah3}.mp3',
   },
 ];
 

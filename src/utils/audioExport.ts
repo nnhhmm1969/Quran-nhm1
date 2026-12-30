@@ -1,4 +1,4 @@
-import {fetchAudioBlob,officialSyncedUrl,localSyncedAudio,getRecording,makeRecordedTimeline,recordedSelectionBounds} from './recordedSync';
+import {API,fetchOfficialAudio,localSyncedAudio,getRecording,makeRecordedTimeline,recordedSelectionBounds,requireAuditedSurah,getAuditedAyahTiming} from './recordedSync';
 import type {QuranVerse} from './quranParser';
 /** Scan complete MPEG Layer III frames, never label arbitrary bytes as MP3. */
 export function extractMp3Frames(bytes:Uint8Array,start:number,end:number):Uint8Array{
@@ -34,14 +34,40 @@ export async function mp3ToWav(mp3:Blob):Promise<Blob>{
   return new Blob([data],{type:'audio/wav'});
  }finally{await ctx.close().catch(()=>{});}
 }
-export async function officialAudioFile(surah:number){return await localSyncedAudio(surah)??await fetchAudioBlob(officialSyncedUrl(surah));}
+export async function officialAudioFile(surah:number){return await localSyncedAudio(surah)??await fetchOfficialAudio(surah);}
+const pause=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
+/** Official clip endpoint may queue a render (HTTP 202). Only accept audio from
+ * the exact Islam Sobhi recitation/Surah clip namespace. */
+export async function fetchOfficialAyahClip(surah:number,first:number,last:number){
+ const a=requireAuditedSurah(surah);
+ if(!Number.isInteger(first)||!Number.isInteger(last)||first<1||last<first||last>a.ayahCount)throw Error('أرقام الآيات غير صالحة.');
+ const range=String(first)+(last===first?'':'-'+last);const url=API+surah+'/clip?ayah='+range;
+ for(let i=0;i<9;i++){
+  const res=await fetch(url,{signal:AbortSignal.timeout(90000)});
+  if(res.status===202){const delay=Math.max(1,Math.min(10,Number(res.headers.get('Retry-After'))||5));await pause(delay*1000);continue;}
+  if(!res.ok)throw Error('تعذر إنشاء المقطع من المصدر، رمز '+res.status);
+  const target=new URL(res.url),prefix='/clips/206/'+String(surah).padStart(3,'0')+'/';
+  if(target.protocol!=='https:'||!(target.hostname==='cdn.mp3quran.net'&&target.pathname.startsWith(prefix+range+'.')||target.hostname==='api.mp3quran.net'&&target.pathname===new URL(url).pathname&&target.searchParams.get('ayah')===range))throw Error('مسار المقطع لا يطابق تسجيل إسلام صبحي.');
+  if(!res.headers.get('content-type')?.includes('audio/'))throw Error('المصدر لم يرجع ملفًا صوتيًا.');
+  const bytes=await res.arrayBuffer(),head=new Uint8Array(bytes.slice(0,3));const length=Number(res.headers.get('content-length'));
+  if(bytes.byteLength<256||length>0&&length!==bytes.byteLength||!(head[0]===73&&head[1]===68&&head[2]===51||head[0]===255&&(head[1]&224)===224))throw Error('المقطع الصوتي ناقص أو غير صالح.');
+  return new Blob([bytes],{type:'audio/mpeg'});
+ }
+ throw Error('المصدر لم يكمل تجهيز المقطع بعد. جرّب لاحقًا.');
+}
 export async function exportAyahAudio(verses:QuranVerse[],surah:number,first:number,last:number,format:'mp3'|'wav'){
  const vs=verses.filter(v=>v.surah===surah);
- const meta=await getRecording(surah),timing=makeRecordedTimeline(vs,meta);
+ // Full-ayah timing is available bundled and does not depend on word timing or network.
+ const timing=makeRecordedTimeline(vs,{ayahs:getAuditedAyahTiming(surah),words:null});
  const bounds=recordedSelectionBounds(timing,vs,{ayah:first},{ayah:last});
  if(!bounds)throw Error('لا تتوفر حدود صوتية موثقة للآيات '+first+'–'+last+' في هذه السورة.');
- const source=await officialAudioFile(surah);
- const clipped=extractMp3Frames(new Uint8Array(await source.arrayBuffer()),bounds.start,bounds.end);
- const mp3=new Blob([clipped.slice().buffer as ArrayBuffer],{type:'audio/mpeg'});
+ let mp3:Blob|null=null;
+ // Server-created clip retains valid MP3 frame reservoirs and avoids fetching a full long surah.
+ if(navigator.onLine){try{mp3=await fetchOfficialAyahClip(surah,first,last)}catch{ /* fall back to verified complete source */ }}
+ if(!mp3){
+  const source=await localSyncedAudio(surah)??(navigator.onLine?await fetchOfficialAudio(surah):null);if(!source)throw Error('نزّل السورة الموثقة أولًا لاستخراج المقطع دون إنترنت.');
+  const clipped=extractMp3Frames(new Uint8Array(await source.arrayBuffer()),bounds.start,bounds.end);
+  mp3=new Blob([clipped.slice().buffer as ArrayBuffer],{type:'audio/mpeg'});
+ }
  return format==='wav'?mp3ToWav(mp3):mp3;
 }

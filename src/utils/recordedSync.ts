@@ -1,39 +1,50 @@
 import type {QuranVerse} from './quranParser';
 import type {WordTimingEntry} from './audioSync';
 import {tokenizeAyahWords} from './arabicText';
-import {loadLocalAudio,saveLocalAudio} from './offlineStore';
+import {loadLocalAudio,saveLocalAudio,listLocalAudioSurahs} from './offlineStore';
+import AUDIT from '../data/islamSobhiAudit.json';
 
-const API='https://api.mp3quran.net/v4/recitations/islam-sobhi/r1/surahs/';
-const CACHE='qk-islam-sobhi-recorded-timings-v1';
+export const API='https://api.mp3quran.net/v4/recitations/islam-sobhi/r1/surahs/';
+const CACHE='qk-islam-sobhi-audited-timings-2026-12-30';
 export const SYNCED_AUDIO_ID='islam_sobhi_mp3quran_r1';
 export const RECORDED_SYNC_SOURCE='https://www.mp3quran.net/eng/islam';
-type RecordingMeta={surah:number;duration_ms:number|null;timings:string[];files:{original:{url:string}}};
 type WordData={surah:number;words:number[][];estimated?:number[];text?:{ayahs:[number,[number,string,string,number][]][]}};
 type AyahData={surah:number;ayahs:number[][];complete?:boolean};
 type Metadata={url:string;words:WordData|null;ayahs:AyahData|null;estimated:boolean};
+export type AuditedSurah={status:'timed';ayahCount:number;url:string;bytes:number;headBytes:number;sha256Head:string;artist:string;ayahs:number[][];wordChunk:number;durationSec:number;completeFileChecked:boolean}|{status:'unavailable';ayahCount:number;reason:string;alternativeSource:string;alternativeListing:string};
+const audit=AUDIT.surahs as Record<string,AuditedSurah>;
+export const officialAudioAudit=(surah:number):AuditedSurah|undefined=>audit[String(surah)];
+export const officialAudioAvailable=(surah:number)=>officialAudioAudit(surah)?.status==='timed';
+export const AUDITED_AYAH_COUNT=Object.values(audit).reduce((n,s)=>n+(s.status==='timed'?s.ayahCount:0),0);
+export const AUDITED_SURAH_COUNT=Object.values(audit).filter(s=>s.status==='timed').length;
+export function requireAuditedSurah(surah:number){
+ const data=officialAudioAudit(surah);if(data?.status!=='timed')throw Error('لا يوجد تسجيل مُدقّق لإسلام صبحي لهذه السورة. المصدر الرسمي يحوّل إلى قارئ آخر؛ رُفض التشغيل.');
+ return data;
+}
+/** Only the exact recording and chapter, never redirects to another reciter. */
+export function matchesRecordingUrl(url:string,surah:number){
+ try{const a=requireAuditedSurah(surah),u=new URL(url);return u.protocol==='https:'&&u.origin===new URL(a.url).origin&&u.pathname===new URL(a.url).pathname;}catch{return false;}
+}
 const memo=new Map<number,Promise<Metadata>>();
-async function jsonData<T>(url:string):Promise<T>{
- const cache=typeof caches!=='undefined'?await caches.open(CACHE).catch(()=>null):null;
- const cached=await cache?.match(url);if(cached){try{return (await cached.json()).data as T;}catch{await cache?.delete(url);}}
- const res=await fetch(url,{signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error('توقيت التسجيل غير متاح');
- const payload=await res.clone().json();if(!payload?.data)throw Error('استجابة التوقيت غير صالحة');
- await cache?.put(url,res).catch(()=>{});return payload.data as T;
+const chunkMemo=new Map<number,Promise<Record<string,WordData>>>();
+async function loadWordChunk(n:number){
+ let p=chunkMemo.get(n);if(p)return p;
+ p=(async()=>{
+  const url='/preview-data/audio-timings/islam-sobhi-'+n+'.json';
+  const cache=typeof caches!=='undefined'?await caches.open(CACHE).catch(()=>null):null;
+  const old=await cache?.match(url);if(old){try{return await old.json() as Record<string,WordData>}catch{await cache?.delete(url)}}
+  const res=await fetch(url,{signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error('تعذر تحميل توقيت الكلمات');
+  const data=await res.clone().json() as Record<string,WordData>;await cache?.put(url,res).catch(()=>{});return data;
+ })();chunkMemo.set(n,p);try{return await p;}catch(e){chunkMemo.delete(n);throw e}
 }
 export async function getRecording(surah:number):Promise<Metadata>{
- if(!Number.isInteger(surah)||surah<1||surah>114)throw Error('رقم السورة غير صالح');
- const old=memo.get(surah);if(old)return old;
- const pending=(async()=>{
-  const m=await jsonData<RecordingMeta>(API+surah);
-  if(m.surah!==surah||!m.files?.original?.url)throw Error('ملف التسجيل غير متاح');
-  const url=new URL(m.files.original.url);
-  if(url.protocol!=='https:'||!/(^|\.)mp3quran\.net$/.test(url.hostname)||url.pathname!==new URL(officialSyncedUrl(surah)).pathname)throw Error('مصدر صوت غير معتمد');
-  const [words,ayahs]=await Promise.all([m.timings?.includes('word')?jsonData<WordData>(API+surah+'/word-timings?include=text').catch(()=>null):null,m.timings?.includes('ayah')?jsonData<AyahData>(API+surah+'/ayah-timings').catch(()=>null):null]);
-  const wordData=words?.surah===surah&&Array.isArray(words.words)?words:null;
-  const ayahData=ayahs?.surah===surah&&Array.isArray(ayahs.ayahs)?ayahs:null;
-  return {url:url.href,words:wordData,ayahs:ayahData,estimated:!!wordData?.estimated?.length};
- })();memo.set(surah,pending);
- try{const result=await pending;if(!result.words&&!result.ayahs)memo.delete(surah);return result;}catch(e){memo.delete(surah);throw e;}
+ const a=requireAuditedSurah(surah),old=memo.get(surah);if(old)return old;
+ const pending=(async()=>{const words=await loadWordChunk(a.wordChunk).then(x=>x[String(surah)]).catch(()=>null);
+  const validWords=words?.surah===surah&&Array.isArray(words.words)?words:null;
+  return {url:a.url,words:validWords,ayahs:{surah,ayahs:a.ayahs,complete:true},estimated:!!validWords?.estimated?.length};
+ })();memo.set(surah,pending);try{const result=await pending;if(!result.words)memo.delete(surah);return result;}catch(e){memo.delete(surah);throw e;}
 }
+export function getAuditedAyahTiming(surah:number):AyahData{const a=requireAuditedSurah(surah);return {surah,ayahs:a.ayahs,complete:true}}
 function validTimes(start:number,end:number){return Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>start;}
 /** Word positions follow the source edition; standalone punctuation is not a spoken word. Never invent timestamps. */
 export function makeRecordedTimeline(verses:QuranVerse[],metadata:Pick<Metadata,'words'|'ayahs'>):{words:WordTimingEntry[];ayahs:WordTimingEntry[]}{
@@ -86,13 +97,29 @@ export function recordedSelectionBounds(timeline:{words:WordTimingEntry[];ayahs:
  const to=ends.length?Math.min(...ends):NaN;
  return Number.isFinite(to)&&to>from?{start:from,end:to}:null;
 }
-export function officialSyncedUrl(surah:number){
- if(!Number.isInteger(surah)||surah<1||surah>114)throw Error('رقم السورة غير صالح');
- return 'https://cdn.mp3quran.net/audio/islam-sobhi/r1/'+String(surah).padStart(3,'0')+'.mp3';
+export function officialSyncedUrl(surah:number){return requireAuditedSurah(surah).url}
+const checkedRemote=new Map<number,Promise<string>>();
+const hex=async(bytes:ArrayBuffer)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+export async function verifyOfficialAudioBlob(surah:number,blob:Blob){
+ const a=requireAuditedSurah(surah);
+ if(blob.size!==a.bytes)return false;
+ return await hex(await blob.slice(0,a.headBytes).arrayBuffer())===a.sha256Head;
+}
+/** Range request verifies the response destination and audited fingerprint before streaming. */
+export async function verifiedStreamingUrl(surah:number){
+ const a=requireAuditedSurah(surah);const old=checkedRemote.get(surah);if(old)return old;
+ const p=(async()=>{const r=await fetch(a.url,{headers:{Range:'bytes=0-'+(a.headBytes-1)},signal:AbortSignal.timeout(15000)});
+  if(!r.ok||!matchesRecordingUrl(r.url,surah))throw Error('أُوقف الصوت: رابط التسجيل تحوّل إلى قارئ أو ملف غير مدقّق.');
+  const reader=r.body?.getReader();if(!reader)throw Error('تعذر التحقق من بصمة التسجيل.');
+  const head=new Uint8Array(a.headBytes);let offset=0;try{while(offset<head.length){const x=await reader.read();if(x.done)break;const segment=x.value.subarray(0,head.length-offset);head.set(segment,offset);offset+=segment.length;}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+  if(offset!==head.length||await hex(head.buffer)!==a.sha256Head)throw Error('تغيّر ملف التسجيل؛ يلزم إعادة تدقيقه قبل التشغيل.');
+  return a.url;
+ })();checkedRemote.set(surah,p);try{return await p;}catch(e){checkedRemote.delete(surah);throw e;}
 }
 export type AudioDownloadProgress={received:number;total:number|null};
-export async function fetchAudioBlob(url:string,onProgress?:(p:AudioDownloadProgress)=>void,signal?:AbortSignal){
+export async function fetchAudioBlob(url:string,onProgress?:(p:AudioDownloadProgress)=>void,signal?:AbortSignal,expectedSurah?:number){
  const res=await fetch(url,{signal});if(!res.ok)throw Error('تعذّر تنزيل التسجيل: '+res.status);
+ if(expectedSurah!==undefined&&!matchesRecordingUrl(res.url,expectedSurah))throw Error('رُفض تحويل التنزيل إلى تسجيل غير مدقّق.');
  const mime=res.headers.get('content-type')||'';
  if(mime.includes('text/')||mime.includes('json'))throw Error('المصدر لم يرسل ملفاً صوتياً');
  const declared=Number(res.headers.get('content-length'));const total=declared>0?declared:null;
@@ -105,16 +132,27 @@ export async function fetchAudioBlob(url:string,onProgress?:(p:AudioDownloadProg
  const mp3=(h[0]===73&&h[1]===68&&h[2]===51)||(h[0]===255&&(h[1]&224)===224);
  const other=(h[0]===79&&h[1]===103&&h[2]===103)||(h[0]===82&&h[1]===73&&h[2]===70&&h[3]===70)||(h[4]===102&&h[5]===116&&h[6]===121&&h[7]===112);
  if(!mp3&&!other)throw Error('تعذّر التحقق من صيغة الملف الصوتي');
+ if(total!==null&&received!==total)throw Error('ملف التنزيل غير مكتمل.');
+ if(expectedSurah!==undefined&&!(await verifyOfficialAudioBlob(expectedSurah,b)))throw Error('لم يطابق الملف بصمة تسجيل إسلام صبحي المدقّق.');
  return b;
 }
+export async function fetchOfficialAudio(surah:number,onProgress?:(p:AudioDownloadProgress)=>void,signal?:AbortSignal){
+ const a=requireAuditedSurah(surah);
+ return fetchAudioBlob(a.url,onProgress,signal,surah);
+}
 export async function downloadSyncedAudio(surah:number,onProgress?:(p:AudioDownloadProgress)=>void,signal?:AbortSignal){
- // Audio comes from the same published recording series even when its timing endpoint is temporarily unavailable.
- const timing=getRecording(surah).catch(()=>null);
- const b=await fetchAudioBlob(officialSyncedUrl(surah),onProgress,signal);
+ const timing=getRecording(surah).catch(()=>null);const b=await fetchOfficialAudio(surah,onProgress,signal);
  if(signal?.aborted)throw new DOMException('أُلغي التنزيل','AbortError');
  await saveLocalAudio(SYNCED_AUDIO_ID,surah,b);
  const saved=await localSyncedAudio(surah);if(!saved||saved.size!==b.size)throw Error('تعذر التحقق من حفظ الملف على الجهاز');
- void timing;
+ await timing;
 }
-
-export async function localSyncedAudio(surah:number){return loadLocalAudio(SYNCED_AUDIO_ID,surah);}
+export async function localSyncedAudio(surah:number){
+ if(!officialAudioAvailable(surah))return null;
+ const blob=await loadLocalAudio(SYNCED_AUDIO_ID,surah);
+ return blob&&await verifyOfficialAudioBlob(surah,blob)?blob:null;
+}
+export async function verifiedSavedSurahs(){
+ const list=await listLocalAudioSurahs(SYNCED_AUDIO_ID);const safe:number[]=[];
+ for(const n of list)if(await localSyncedAudio(n))safe.push(n);return safe;
+}

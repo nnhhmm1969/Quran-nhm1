@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, X, Volume2 } from 'lucide-react';
 import type { AppSettings, SectionId } from '../types';
-import { ISLAM_SOBHI_SURAH_AUDIO } from '../data/islamSobhiAudio';
+import {verifiedStreamingUrl} from '../utils/recordedSync';
 import { loadLocalJson, saveLocalJson } from '../utils/offlineStore';
 import './DelegationWelcome.css';
 
@@ -78,7 +78,7 @@ export function DelegationWelcome({ settings, onUpdate, section, blocked, onVers
   };
   const play=async()=>{
     if(playing){audioRef.current?.pause();setPlaying(false);return;}
-    const audio=audioRef.current??new Audio(ISLAM_SOBHI_SURAH_AUDIO[13].url);
+    let audio:HTMLAudioElement;try{audio=audioRef.current??new Audio(await verifiedStreamingUrl(13));}catch(e){setAudioError((e as Error).message);return;}
     audioRef.current=audio;audio.onended=()=>setPlaying(false);audio.onerror=()=>{setPlaying(false);setAudioError('تعذر تشغيل التلاوة. تأكد من الاتصال بالإنترنت.');};
     try{await audio.play();setPlaying(true);setAudioError('');}catch{setAudioError('تعذر تشغيل التلاوة.');}
   };
