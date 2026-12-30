@@ -1,3 +1,4 @@
+import type {BayanScopeQuery} from '../utils/bayanScopeSearch';
 import {useBackLayer} from '../utils/backNavigation';
 import { BayanWorkspace } from './BayanWorkspace';
 import { corpusPage, isCorpusPdf, corpusPdfUrl } from '../utils/bayanCorpus';
@@ -37,7 +38,7 @@ interface BayanViewProps {
   pdfs: BayanPdfSummary[];
   forumConfig: BayanForumConfig;
   focusedLocation: TextLocationRef | null;
-  focusedPdfTarget: { pdfId: string; pageNumber: number } | null;
+  focusedPdfTarget: { pdfId: string; pageNumber: number; match?:BayanScopeQuery } | null;
   onClearFocus: () => void;
   onAddItem: (payload: {
     title: string;
