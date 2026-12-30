@@ -1,3 +1,6 @@
+import {selectionPageEdges} from '../utils/selectionPage';
+import {exportAyahAudio,officialAudioFile} from '../utils/audioExport';
+import {downloadBlob} from '../utils/bayanPersonal';
 import {availableReadingHeight,fittedLeafScale,boundedReadingSize} from '../utils/readerLayout';
 import { searchQuranMode } from '../utils/searchEngine';
 import { SURAH_METADATA } from '../data/mushafMetadata';
@@ -6,7 +9,7 @@ import {exactTajweedWords,localTajweed,tajweedColor,type TajweedDataset} from '.
 import {loadTajweedAnnotations} from '../utils/offlineStore';
 import {useBackLayer,requestAppBack} from '../utils/backNavigation';
 import {MushafLeaf,LEAF_WIDTH,LEAF_HEIGHT} from './MushafLeaf';
-import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSelectionBounds,downloadSyncedAudio,localSyncedAudio,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
+import {getRecording,makeRecordedTimeline,recordedAtTime,recordedSelectionBounds,downloadSyncedAudio,localSyncedAudio,officialSyncedUrl,RECORDED_SYNC_SOURCE} from '../utils/recordedSync';
 import { noteCoversVerse, noteHighlight } from '../utils/readingEnhancements';
 import { ReadingSizeControl } from './ReadingSizeControl';
 import { corpusVerseIds } from '../utils/bayanCorpus';
@@ -50,7 +53,6 @@ import {
   getSurahMeta,
 } from '../data/mushafMetadata';
 import {
-  ISLAM_SOBHI_SURAH_AUDIO,
 } from '../data/islamSobhiAudio';
 import {
   segmentArabicWordLetters,
@@ -238,19 +240,13 @@ export function QuranView({
   const firstPage = shownPages[0];
   const pageGroups = useMemo(()=>shownPages.map(page=>({page,items:verses.slice(PAGE_STARTS[page-1],PAGE_STARTS[page]??verses.length)})),[verses,firstPage,shownPages.length]);
   const turnDirection=useRef(1);
-  const changePage = (page:number) => { turnDirection.current=page>=firstPage?1:-1; const v=verses[PAGE_STARTS[Math.max(1,Math.min(604,page))-1]]; if(v){setSelectedAyahId(v.id);onChangePosition(v.surah,v.ayah);} };
+  const changePage = (page:number) => { turnDirection.current=page>=firstPage?1:-1; const v=verses[PAGE_STARTS[Math.max(1,Math.min(604,page))-1]]; if(v){onChangePosition(v.surah,v.ayah);} };
   const [indexOpen, setIndexOpen] = useState(false);
 
 
   const [replaceDrawerOpen, setReplaceDrawerOpen] = useState(false);
   const [replaceSuccess, setReplaceSuccess] = useState<string | null>(null);
-  const [selectedAyahId, setSelectedAyahId] = useState<string | null>(null);
   const [scopeChoice, setScopeChoice] = useState<SelectionScope>('ayah');
-  const [selectedWord, setSelectedWord] = useState<{
-    verseId: string;
-    wordIndex: number;
-    wordText: string;
-  } | null>(null);
   const [contextMenu, setContextMenu] = useState<AyahMenuTarget | null>(null);
   const [bayanPopoverOpen, setBayanPopoverOpen] = useState(false);
   const [activeQuoteModal, setActiveQuoteModal] = useState<MatchedBayanQuote | null>(null);
@@ -260,6 +256,18 @@ export function QuranView({
 
   // Synchronized Audio Playback State
   const [audioVisible, setAudioVisible] = useState(false);
+  const [continueClip,setContinueClip]=useState<{surah:number;end:number;ayah:number}|null>(null);
+  const [exportTarget,setExportTarget]=useState<{surah:number;ayah:number;endSurah:number;endAyah:number}|null>(null);
+  const [exportFormat,setExportFormat]=useState<'mp3'|'wav'>('mp3');
+  const [exportBusy,setExportBusy]=useState(false),[exportError,setExportError]=useState('');
+  const [exportFiles,setExportFiles]=useState<{name:string;blob:Blob}[]>([]);
+  const prepareExport=async()=>{if(!exportTarget)return;setExportBusy(true);setExportFiles([]);setExportError('');try{
+    const files:{name:string;blob:Blob}[]=[];
+    for(let n=exportTarget.surah;n<=exportTarget.endSurah;n++){const first=n===exportTarget.surah?exportTarget.ayah:1,last=n===exportTarget.endSurah?exportTarget.endAyah:getSurahMeta(n)?.ayahCount??1;
+      const blob=await exportAyahAudio(verses,n,first,last,exportFormat);files.push({name:'Islam-Sobhi-'+n+'-'+first+'-'+last+'.'+exportFormat,blob});}
+    setExportFiles(files);
+  }catch(err){setExportError((err as Error).message);}finally{setExportBusy(false);}};
+
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioLoading, setAudioLoading] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -274,7 +282,7 @@ export function QuranView({
   const [playingSurah, setPlayingSurah] = useState<number | null>(null);
 
   const selectionTimerRef = useRef<number|null>(null);
-  const pressRef=useRef<{target:AyahMenuTarget;started:number;moved:boolean;pointerId:number;touch?:boolean;selectedTap?:boolean}|null>(null);
+  const pressRef=useRef<{target:AyahMenuTarget;started:number;moved:boolean;pointerId:number;touch?:boolean;selectedTap?:boolean;activated?:boolean}|null>(null);
   const [selection,setSelection]=useState<{anchor:number;end:number}|null>(null);
   const selectionRef=useRef<{anchor:number;end:number}|null>(null);
   const readingRef=useRef<HTMLDivElement>(null);
@@ -298,7 +306,7 @@ export function QuranView({
   },[firstPage,settings.pageTurnAnimation]);
 
   const touchMoveRef=useRef<(e:TouchEvent)=>void>(()=>{});
-  const [handlePoints,setHandlePoints]=useState<{anchor:{x:number;y:number};end:{x:number;y:number}}|null>(null);
+  const [handlePoints,setHandlePoints]=useState<{anchor:{x:number;y:number}|null;end:{x:number;y:number}|null}|null>(null);
   const swipeRef=useRef<{x:number;y:number;time:number}|null>(null);
   const handleDrag=useRef<'anchor'|'end'|null>(null);
 
@@ -315,7 +323,7 @@ export function QuranView({
     else if(contextMenu)setContextMenu(null);
     else if(indexOpen)setIndexOpen(false);
     else if(readerOptions)setReaderOptions(false);
-    else if(selection){setRange(null);setSelectedWord(null);}
+    else if(selection){setRange(null);}
     else if(audioExpanded)setAudioExpanded(false);
     else if(fullPage){setFullPage(false);setQuiet(false);}
     else if(audioVisible)stopAudio();
@@ -332,8 +340,8 @@ export function QuranView({
   );
 
   const notesForVerse=useMemo(()=>new Map(pageGroups.flatMap(g=>g.items).map(v=>[v.id,notes.filter(n=>noteCoversVerse(n.location,v.surah,v.ayah)||n.linkedVerses?.includes(v.id))])),[notes,pageGroups]);
-  const verseTokens = useMemo(()=>new Map(pageGroups.flatMap(g=>g.items).map(v=>[v.id,tokenizeAyahWords(v.text)])),[pageGroups]);
-  const selectableWords=useMemo(()=>pageGroups.flatMap(g=>g.items.flatMap(verse=>(verseTokens.get(verse.id)??[]).map(tok=>({verse,wordIndex:tok.wordIndex,wordText:tok.word})))),[pageGroups,verseTokens]);
+  const verseTokens = useMemo(()=>new Map(verses.map(v=>[v.id,tokenizeAyahWords(v.text)])),[verses]);
+  const selectableWords=useMemo(()=>verses.flatMap(verse=>(verseTokens.get(verse.id)??[]).map(tok=>({verse,wordIndex:tok.wordIndex,wordText:tok.word}))),[verses,verseTokens]);
   const wordPositions=useMemo(()=>new Map(selectableWords.map((item,i)=>[item.verse.id+':'+item.wordIndex,i])),[selectableWords]);
   const selectedSpan=selection?{start:Math.min(selection.anchor,selection.end),end:Math.max(selection.anchor,selection.end)}:null;
   const surahMeta = getSurahMeta(currentSurah);
@@ -429,21 +437,15 @@ export function QuranView({
         const rect=isStart?rects[0]:rects[rects.length-1];
         return {x:isStart?rect.right:rect.left,y:rect.bottom};
       };
-      const anchor=point(selection.anchor,selection.anchor<=selection.end),end=point(selection.end,selection.end<selection.anchor);
-      if(anchor&&end)setHandlePoints({anchor,end});else setHandlePoints(null);
+      const visible=Array.from(readingRef.current?.querySelectorAll<HTMLElement>('[data-quran-word]')??[]).map(w=>Number(w.dataset.quranWord));
+      if(!visible.length){setHandlePoints(null);return;}
+      const edges=selectionPageEdges(selection,Math.min(...visible),Math.max(...visible));
+      setHandlePoints({anchor:edges.anchor===null?null:point(edges.anchor,selection.anchor<=selection.end),end:edges.end===null?null:point(edges.end,selection.end<selection.anchor)});
     };
-    measure();window.addEventListener('scroll',measure,true);window.addEventListener('resize',measure);
-    return()=>{window.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);};
-  },[selection,size,bookWidth,availableHeight,leafScale]);
-  useLayoutEffect(()=>{
-    const api=(CSS as unknown as {highlights?:Map<string,unknown>}).highlights,H=(window as unknown as {Highlight?:new(...ranges:Range[])=>unknown}).Highlight;
-    if(!selection||!api||!H)return;
-    const el=readingRef.current;
-    const start=el?.querySelector('[data-quran-word="'+Math.min(selection.anchor,selection.end)+'"]');
-    const end=el?.querySelector('[data-quran-word="'+Math.max(selection.anchor,selection.end)+'"]');
-    if(start&&end){const lo=Math.min(selection.anchor,selection.end),hi=Math.max(selection.anchor,selection.end);const ranges:Range[]=[];for(const word of el!.querySelectorAll<HTMLElement>('[data-quran-word]')){const n=Number(word.dataset.quranWord);if(n>=lo&&n<=hi){const r=document.createRange();r.selectNodeContents(word);ranges.push(r);}}api.set('qk-reading-selection',new H(...ranges));el?.classList.add('qk-highlight-range');}
-    return()=>{api.delete('qk-reading-selection');el?.classList.remove('qk-highlight-range');};
-  },[selection,firstPage,pageMode]);
+    measure();const frame=requestAnimationFrame(measure);const settled=window.setTimeout(measure,240);
+    window.addEventListener('scroll',measure,true);window.addEventListener('resize',measure);
+    return()=>{cancelAnimationFrame(frame);clearTimeout(settled);window.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);};
+  },[selection,size,bookWidth,availableHeight,leafScale,firstPage,pageMode,twoPages]);
   // Reset intro offset default when surah changes
   useEffect(() => {
     setIntroOffsetSec(0);
@@ -453,14 +455,14 @@ export function QuranView({
   useEffect(() => {
     if (!focusedAyah) return;
     const id = `${currentSurah}:${focusedAyah}`;
-    setSelectedAyahId(id);
+
     const el = verseRefs.current[id];
     if (el && !autoFit && !pageMode && focusedAyah!==pageGroups[0]?.items[0]?.ayah) {
       const r=el.getBoundingClientRect();if(r.bottom>window.innerHeight-100||r.top<0)el.scrollIntoView({behavior:'smooth',block:'nearest'});
     }
   }, [currentSurah, focusedAyah, surahVerses.length, pageMode]);
 
-  useEffect(()=>{selectionRef.current=null;setSelection(null);setSelectedWord(null);},[firstPage,pageMode]);
+  useEffect(()=>{selectionRef.current=null;setSelection(null);},[verses]);
   const cancelLongPress = () => {
     if(selectionTimerRef.current!==null){window.clearTimeout(selectionTimerRef.current);selectionTimerRef.current=null;}
     pressRef.current=null;
@@ -485,7 +487,7 @@ export function QuranView({
     node.addEventListener('touchmove',onMove,{passive:false});return()=>node.removeEventListener('touchmove',onMove);
   },[quranStatus]);
   useEffect(()=>{if(audioOnOpen){setAudioVisible(true);onAudioOpened();}},[audioOnOpen,onAudioOpened]);
-  useEffect(()=>{audioGeneration.current++;clipBoundsRef.current=null;setAudioLoading(false);if(audioRef.current){audioRef.current.pause();audioRef.current=null;setAudioPlaying(false);setAudioCurrentTime(0);setAudioDuration(0);setPlayingSurah(null);}},[settings.selectedReciterId]);
+  useEffect(()=>{audioGeneration.current++;clipBoundsRef.current=null;setContinueClip(null);setAudioLoading(false);if(audioRef.current){audioRef.current.pause();audioRef.current=null;setAudioPlaying(false);setAudioCurrentTime(0);setAudioDuration(0);setPlayingSurah(null);}},[settings.selectedReciterId]);
   // Poll smooth word-sync timer while playing
   useEffect(() => {
     if (!audioPlaying) return;
@@ -538,11 +540,10 @@ export function QuranView({
 
   const startOrSeekSurahAudio = async (targetSurah: number, seekSeconds = 0, ayah = 1, targetWord?:number, seekTarget=false, selectedEnd?:{surah:number;ayah:number;wordIndex?:number}) => {
     const generation=++audioGeneration.current;
-    clipBoundsRef.current=null;
+    clipBoundsRef.current=null;setContinueClip(null);
     window.dispatchEvent(new Event("qk-reader-audio-start"));
     if(audioRef.current){audioRef.current.pause();if(audioRef.current.src.startsWith("blob:"))URL.revokeObjectURL(audioRef.current.src.split("#")[0]);audioRef.current=null;}setAudioPlaying(false);setAudioLoading(true);setAudioVisible(true);setAudioError(null);
     const reciter = reciters.find((r) => r.id === settings.selectedReciterId) ?? reciters[0];
-    const entry = ISLAM_SOBHI_SURAH_AUDIO[targetSurah];
     const saved=await loadLocalAudio(reciter?.id??"islam_sobhi",targetSurah);
     const template = reciter?.audioUrlTemplate;
     const customUrl = template?.replaceAll("{surah3}",String(targetSurah).padStart(3,"0")).replaceAll("{ayah3}",String(ayah).padStart(3,"0")).replaceAll("{surah}",String(targetSurah)).replaceAll("{ayah}",String(ayah));
@@ -555,9 +556,8 @@ export function QuranView({
         local=matched;audioUrl=matched?undefined:m.url;
         notice=sync.words.length?'توقيت الكلمات من التسجيل نفسه · MP3Quran'+(m.estimated?' (بعض المواضع تقديرية)':''):sync.ayahs.length?'توقيت الآيات من التسجيل نفسه':'لا تتوفر توقيتات لهذا التسجيل';
       }catch{
-        local=matched??saved;audioUrl=local?undefined:entry?.url;notice='التوقيت المطابق غير متاح؛ تشغيل دون تظليل تقديري.';
+        local=matched;audioUrl=local?undefined:officialSyncedUrl(targetSurah);notice='التوقيت المطابق غير متاح؛ تشغيل دون تظليل تقديري.';
       }
-      if(!navigator.onLine&&!local&&saved){local=saved;sync={words:[],ayahs:[]};notice='ملف محلي سابق؛ لا تتوفر له توقيتات مطابقة.';}
       if(seekTarget){
         const targetEnd=selectedEnd&&selectedEnd.surah===targetSurah?selectedEnd:{ayah:selectedEnd?getSurahMeta(targetSurah)?.ayahCount??ayah:ayah,wordIndex:selectedEnd?undefined:targetWord};
         const b=recordedSelectionBounds(sync,verses.filter(v=>v.surah===targetSurah),{ayah,wordIndex:targetWord},targetEnd);
@@ -578,6 +578,7 @@ export function QuranView({
 
     // Native media fragments also constrain playback when the page is in the background.
     clipBoundsRef.current=clipEnd!==undefined?{start:seekSeconds,end:clipEnd}:null;
+    if(clipEnd!==undefined)setContinueClip({surah:targetSurah,end:clipEnd,ayah:selectedEnd?.surah===targetSurah?selectedEnd.ayah:ayah});
     const audio = new Audio(clipEnd!==undefined?audioUrl.split('#')[0]+'#t='+seekSeconds.toFixed(3)+','+clipEnd.toFixed(3):audioUrl);
     audio.preload = 'metadata';
     audio.playbackRate = playbackRate;
@@ -628,7 +629,7 @@ export function QuranView({
           void startOrSeekSurahAudio(more?targetSurah:targetSurah+1,0,more?ayah+1:1,undefined,true,selectedEnd);return;
         }
         if(selectedEnd&&targetSurah<selectedEnd.surah){void startOrSeekSurahAudio(targetSurah+1,0,1,undefined,true,selectedEnd);return;}
-        stopAudio();return;
+        setAudioPlaying(false);setAudioLoading(false);setAudioCurrentTime(clipEnd??audio.currentTime);return;
       }
       if(ayahMode&&ayah<(getSurahMeta(targetSurah)?.ayahCount??0)){void startOrSeekSurahAudio(targetSurah,0,ayah+1);return;}
       setAudioPlaying(false);setAudioCurrentTime(0);
@@ -774,11 +775,10 @@ export function QuranView({
   }
 
   const openOptionsMenu = (target: AyahMenuTarget, scope: SelectionScope) => {
-    setSelectedAyahId(target.verse.id);
-    setSelectedWord(target.wordIndex!==undefined&&target.wordText?{verseId:target.verse.id,wordIndex:target.wordIndex,wordText:target.wordText}:null);
+
     saveLocalJson("qk_position_v1",{surah:target.verse.surah,ayah:target.verse.ayah});
     if(target.wordIndex!==undefined){const p={surah:target.verse.surah,ayah:target.verse.ayah,wordIndex:target.wordIndex};setSavedWord(p);saveLocalJson('qk_resume_word',p);}
-    onChangePosition(target.verse.surah,target.verse.ayah);
+    if(!selectionRef.current)onChangePosition(target.verse.surah,target.verse.ayah);
     setContextMenu(target);
     setBayanPopoverOpen(false);
     setScopeChoice(scope);
@@ -802,12 +802,13 @@ export function QuranView({
   // requesting haptic feedback. Never signal a pending/cancelled selection.
   const activateSelection=(feedback:boolean)=>{
     const press=pressRef.current;
-    if(!press||press.selectedTap||selectionRef.current)return;
+    if(!press||press.selectedTap||press.activated)return;
     const {verse,wordIndex}=press.target;
     const first=wordIndex===undefined?selectableWords.findIndex(w=>w.verse.id===verse.id):wordPositions.get(verse.id+':'+wordIndex);
     if(first===undefined||first<0)return;
     const last=wordIndex===undefined?selectableWords.reduce((last,w,i)=>w.verse.id===verse.id?i:last,first):first;
     if(selectionTimerRef.current!==null){clearTimeout(selectionTimerRef.current);selectionTimerRef.current=null;}
+    press.activated=true;swipeRef.current=null;setContextMenu(null);
     flushSync(()=>setRange({anchor:first,end:Math.max(first,last)}));
     if(feedback&&press.touch&&typeof navigator.vibrate==='function'){
       try{navigator.vibrate(18);}catch{/* Haptics are optional on this device. */}
@@ -818,7 +819,7 @@ export function QuranView({
     const position=target.wordIndex===undefined?undefined:wordPositions.get(target.verse.id+':'+target.wordIndex);
     const previous=selectionRef.current;
     const selectedTap=!!previous&&position!==undefined&&position>=Math.min(previous.anchor,previous.end)&&position<=Math.max(previous.anchor,previous.end);
-    if(!selectedTap)setRange(null);
+
     pressOriginRef.current={x,y};
     pressRef.current={target,started:performance.now(),moved:false,pointerId,touch,selectedTap};
     if(!selectedTap)selectionTimerRef.current=window.setTimeout(()=>activateSelection(true),420);
@@ -832,7 +833,7 @@ export function QuranView({
   const movePress=(x:number,y:number)=>{
     const press=pressRef.current,origin=pressOriginRef.current;if(!press||!origin)return;
     if(!press.moved&&Math.hypot(x-origin.x,y-origin.y)<=8)return;
-    if(!selectionRef.current){if(!press.touch)activateSelection(false);else{cancelLongPress();return;}}
+    if(!press.activated){if(!press.touch&&!press.selectedTap)activateSelection(false);else{cancelLongPress();return;}}
     press.moved=true;
     if(press.selectedTap)return;
     const end=wordAt(x,y),range=selectionRef.current;if(end!==null&&range)setRange({...range,end});
@@ -844,10 +845,8 @@ export function QuranView({
   const finishSelectionPress=()=>{
     const press=pressRef.current;
     cancelLongPress();
-    // Show actions immediately after the user finishes a range or taps it.
-    // An ordinary tap on unselected text still saves the reading position.
-    if(press&&selectionRef.current)openSelected();
-    else if(press&&!press.moved&&!selectionRef.current&&press.target.wordIndex!==undefined){const p={surah:press.target.verse.surah,ayah:press.target.verse.ayah,wordIndex:press.target.wordIndex};setSavedWord(p);saveLocalJson('qk_resume_word',p);saveLocalJson('qk_position_v1',{surah:p.surah,ayah:p.ayah});}
+    // Selection actions open only from the explicit button.
+    if(press&&!press.moved&&!selectionRef.current&&press.target.wordIndex!==undefined){const p={surah:press.target.verse.surah,ayah:press.target.verse.ayah,wordIndex:press.target.wordIndex};setSavedWord(p);saveLocalJson('qk_resume_word',p);saveLocalJson('qk_position_v1',{surah:p.surah,ayah:p.ayah});}
     // A quick touch on unselected text does not open a menu or vibrate.
     // Selection begins only after the one-second hold.
   };
@@ -871,7 +870,7 @@ export function QuranView({
     const press=pressRef.current;
     if(!press?.touch||e.touches.length!==1)return;
     const t=e.touches[0];if(t.identifier!==press.pointerId)return;
-    if(selectionRef.current&&e.cancelable)e.preventDefault();
+    if(press.activated&&e.cancelable)e.preventDefault();
     movePress(t.clientX,t.clientY);
   };
   const dragHandle=(e:React.PointerEvent<HTMLButtonElement>,which:'anchor'|'end')=>{
@@ -879,7 +878,7 @@ export function QuranView({
   };
   const moveHandle=(e:React.PointerEvent<HTMLButtonElement>)=>{
     if(!handleDrag.current||!selectionRef.current)return;
-    const n=wordAt(e.clientX,e.clientY-18);if(n!==null&&n!==selectionRef.current[handleDrag.current]){setRange({...selectionRef.current,[handleDrag.current]:n});}
+    const n=wordAt(e.clientX,e.clientY-18)??wordAt(e.clientX,e.clientY-9)??wordAt(e.clientX,e.clientY-28)??wordAt(e.clientX,e.clientY);if(n!==null&&n!==selectionRef.current[handleDrag.current]){setRange({...selectionRef.current,[handleDrag.current]:n});}
   };
   const buildLocationFromTarget = (
     target: AyahMenuTarget,
@@ -1009,11 +1008,12 @@ export function QuranView({
         onNavigate={(s, a) => onChangePosition(s, a)}
       />
 
-      <div className="noon-reader-toolbar">{selection&&<div className="noon-selection-controls" role="region" aria-label="تحديد النص"><button type="button" className="noon-action" onClick={openSelected}>خيارات المحدد</button><button type="button" aria-label="إلغاء التحديد" onClick={()=>setRange(null)}>×</button></div>}
+      <div className="noon-reader-toolbar">
         <button type="button" className="noon-glass" aria-label={fullPage?'خروج من ملء الشاشة أو رجوع':'رجوع'} onClick={()=>{if(pageMode){saveLocalJson('qk_mushaf_ribbon',selectedPage);}if(!requestAppBack())onExit();}}><ArrowRight size={18}/></button>
         <div className="flex-1"/>
         <button type="button" className="noon-glass" aria-label="خيارات القراءة" aria-expanded={readerOptions} onClick={()=>setReaderOptions(v=>!v)}><MoreVertical size={21}/></button>
       </div>
+      {selection&&<div className="qk-selection-banner" role="region" aria-label="تحديد النص"><button type="button" onClick={openSelected}><strong>إظهار الخيارات لنص المحدد</strong><small>معرفة المميزات التي تستطيع استخدامها لنص المحدد .</small></button><button type="button" aria-label="إلغاء التحديد" onClick={()=>{setRange(null);setContextMenu(null)}}>×</button></div>}
       {readerOptions&&<div className="noon-reader-dropdown" role="dialog" aria-label="خيارات القراءة">
         <button className="noon-reader-option" onClick={()=>{setTwoPages(!twoPages);setReaderOptions(false);}}><BookOpen size={16}/><span>{twoPages?'عرض صفحة واحدة':'عرض صفحتين'}</span></button>
         <button className="noon-reader-option" onClick={()=>{setIndexOpen(true);setReaderOptions(false);}}><List size={16}/><span>الفهرس والسور والأجزاء</span></button>
@@ -1048,14 +1048,14 @@ export function QuranView({
                   : settings.fontColor,
             } as React.CSSProperties}
           >
-            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>{e.preventDefault();if(pressRef.current?.touch)activateSelection(false);}} onTouchStart={e=>{beginTouchPress(e);if(e.touches.length===1&&!selectionRef.current){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setRange(null);const a=e.touches[0],b=e.touches[1];pinch.current={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size,next:size};setPinchStart(true);}}} onTouchMove={e=>{const start=swipeRef.current;if(start&&e.touches.length===1&&!selectionRef.current&&!pinchStart&&settings.pageTurnAnimation!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const a=e.touches[0],dx=a.clientX-start.x,dy=a.clientY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.6){e.currentTarget.style.transform='perspective(1200px) rotateY('+Math.max(-14,Math.min(14,dx/9))+'deg)';e.currentTarget.style.filter='drop-shadow(4px 2px 7px #0003)';}}if(pinch.current&&e.touches.length===2){const a=e.touches[0],b=e.touches[1],p=pinch.current;p.next=boundedReadingSize(p.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/Math.max(1,p.distance),pageMode);}}} onTouchEnd={e=>{e.currentTarget.style.transform='';e.currentTarget.style.filter='';if(pinch.current){if(e.touches.length<2){const p=pinch.current;pinch.current=null;setPinchStart(false);if(p.next!==p.size)changeSize(p.next);}return;}if(pressRef.current?.touch&&Array.from(e.changedTouches).some(t=>t.identifier===pressRef.current?.pointerId))finishSelectionPress();const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!selectionRef.current&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(false);pinch.current=null;}} onTouchCancel={e=>{e.currentTarget.style.transform="";e.currentTarget.style.filter="";cancelLongPress();swipeRef.current=null;setPinchStart(false);pinch.current=null;}}>
+            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>{e.preventDefault();if(pressRef.current?.touch)activateSelection(false);}} onTouchStart={e=>{beginTouchPress(e);if(e.touches.length===1){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();const a=e.touches[0],b=e.touches[1];pinch.current={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size,next:size};setPinchStart(true);}}} onTouchMove={e=>{const start=swipeRef.current;if(start&&e.touches.length===1&&!pinchStart&&settings.pageTurnAnimation!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const a=e.touches[0],dx=a.clientX-start.x,dy=a.clientY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.6){e.currentTarget.style.transform='perspective(1200px) rotateY('+Math.max(-14,Math.min(14,dx/9))+'deg)';e.currentTarget.style.filter='drop-shadow(4px 2px 7px #0003)';}}if(pinch.current&&e.touches.length===2){const a=e.touches[0],b=e.touches[1],p=pinch.current;p.next=boundedReadingSize(p.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/Math.max(1,p.distance),pageMode);}}} onTouchEnd={e=>{e.currentTarget.style.transform='';e.currentTarget.style.filter='';if(pinch.current){if(e.touches.length<2){const p=pinch.current;pinch.current=null;setPinchStart(false);if(p.next!==p.size)changeSize(p.next);}return;}if(pressRef.current?.touch&&Array.from(e.changedTouches).some(t=>t.identifier===pressRef.current?.pointerId))finishSelectionPress();const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(false);pinch.current=null;}} onTouchCancel={e=>{e.currentTarget.style.transform="";e.currentTarget.style.filter="";cancelLongPress();swipeRef.current=null;setPinchStart(false);pinch.current=null;}}>
             {pageGroups.map(group=>{const rendered=group.items.map((verse) => {
               const annotation=noteHighlight(notesForVerse.get(verse.id)??[]);
               const isReviewed = markers.review.includes(verse.id);
               const isMemorized = markers.memorized.includes(verse.id);
               const isFavorite = markers.favorite.includes(verse.id);
               const isAudioActiveVerse = activeSyncedWord?.verseId === verse.id;
-              const isSelected = selectedAyahId === verse.id;
+
               const hasBayan = verseIdsWithBayan.has(verse.id);
               const tokens = verseTokens.get(verse.id) ?? tokenizeAyahWords(verse.text);
               const verifiedColors = settings.showTajweed!==false&&tajweedData[verse.id]?exactTajweedWords(tajweedData[verse.id],verse.text):null;
@@ -1073,24 +1073,12 @@ export function QuranView({
                   onPointerMove={handlePointerMoveCheck}
                   onPointerUp={finishPress}
                   onPointerCancel={cancelPointerPress}
-                  className={`inline noon-verse-text cursor-pointer ${annotation?'noon-note-'+annotation:''} ${
-                    isAudioActiveVerse
-                      ? 'bg-[#C8A24E]/20 dark:bg-[#C8A24E]/20'
-                      : annotation
-                      ? ''
-                      : isSelected && !selection
-                      ? 'bg-[#D7ECEE]/60 dark:bg-[#17484F]/55'
-                      : isMemorized
-                      ? 'bg-[#E5F0E4]/45 dark:bg-[#193A28]/35'
-                      : ''
-                  }`}
+                  className="inline noon-verse-text cursor-pointer"
                 >
                   {tokens.map((tok, idx) => {
                     const isSyncedWord =
                       activeSyncedWord?.verseId === verse.id &&
                       activeSyncedWord?.wordIndex === tok.wordIndex;
-                    const wordHighlighted =
-                      (selectedWord?.verseId === verse.id && selectedWord?.wordIndex === tok.wordIndex)||(!selectedWord&&savedWord?.surah===verse.surah&&savedWord.ayah===verse.ayah&&savedWord.wordIndex===tok.wordIndex);
                     const wordPos=wordPositions.get(verse.id+':'+tok.wordIndex)??-1;
                     const inRange=!!selectedSpan&&wordPos>=selectedSpan.start&&wordPos<=selectedSpan.end;
                     const divineStyle =
@@ -1114,13 +1102,7 @@ export function QuranView({
                           onPointerUp={finishPress}
                           onPointerCancel={cancelPointerPress}
                           style={divineStyle}
-                          className={`${waqfClass} ${inRange?"noon-selected-word":""} ${
-                            isSyncedWord
-                              ? 'bg-[#C8A24E]/45 dark:bg-[#C8A24E]/50 text-[#0E4A52] dark:text-[#FFF8E1] rounded-md shadow-xs'
-                              : wordHighlighted && !inRange
-                              ? 'bg-[#C8A24E]/20 rounded-sm'
-                              : ''
-                          }`}
+                          className={`${waqfClass} ${inRange?"noon-selected-word":isSyncedWord?"qk-word-audio":isAudioActiveVerse&&(activeSyncedWord?.wordIndex??-1)<0?"qk-word-audio":annotation?"qk-word-note-"+annotation:isMemorized?"qk-word-memorized":savedWord?.surah===verse.surah&&savedWord.ayah===verse.ayah&&savedWord.wordIndex===tok.wordIndex?"qk-word-resume":""}`}
                         >
                           {settings.showTajweed===false?tok.word:(verifiedColors?.[tok.wordIndex]??localTajweed(tok.word)).map((part,i)=>part.rule?<span key={i} className="noon-tajweed-letter" data-tajweed-rule={part.rule} style={{color:tajweedColor(part.rule)}}>{part.text}</span>:part.text)}
                         </span>{' '}{idx===tokens.length-1&&<><AyahMedallion ayahNumber={verse.ayah}/>{hasBayan && (
@@ -1151,7 +1133,8 @@ export function QuranView({
 
       </div>
 
-      {selection&&handlePoints&&(['anchor','end'] as const).map(which=><button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" data-edge={(which==='anchor'?selection.anchor<=selection.end:selection.end<selection.anchor)?'start':'end'} style={{left:handlePoints[which].x,top:handlePoints[which].y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{if(handleDrag.current){handleDrag.current=null;openSelected();}}} onPointerCancel={()=>{handleDrag.current=null;}}/>)}
+      {exportTarget&&<div className="qk-dialog-overlay fixed inset-0 z-[90] bg-black/50 grid place-items-center p-3"><div className="qk-dialog-card bg-white dark:bg-[#142629] rounded-2xl p-4 w-full max-w-md space-y-3" dir="rtl"><div className="flex justify-between"><strong>تنزيل صوت الآيات كاملة</strong><button disabled={exportBusy} onClick={()=>setExportTarget(null)} aria-label="إغلاق">×</button></div><p className="text-sm">من {getSurahMeta(exportTarget.surah)?.name}، الآية {toArabicDigits(exportTarget.ayah)} إلى {getSurahMeta(exportTarget.endSurah)?.name}، الآية {toArabicDigits(exportTarget.endAyah)} · إسلام صبحي</p><label>صيغة الملف <select value={exportFormat} disabled={exportBusy} onChange={e=>{setExportFormat(e.target.value as 'mp3'|'wav');setExportFiles([])}}><option value="mp3">MP3</option><option value="wav">WAV</option></select></label><button className="noon-action w-full" disabled={exportBusy} onClick={()=>void prepareExport()}>{exportBusy?'جارٍ تجهيز الملف…':'تجهيز التنزيل'}</button>{exportError&&<p role="alert">{exportError}</p>}{exportFiles.map(f=><button key={f.name} className="noon-action w-full" onClick={()=>downloadBlob(f.blob,f.name)}>حفظ على الجهاز · {f.name}</button>)}</div></div>}
+      {selection&&handlePoints&&(['anchor','end'] as const).map(which=>handlePoints[which]&&<button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" data-edge={(which==='anchor'?selection.anchor<=selection.end:selection.end<selection.anchor)?'start':'end'} style={{left:handlePoints[which]!.x,top:handlePoints[which]!.y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;}} onPointerCancel={()=>{handleDrag.current=null;}}><span className="qk-crowned-handle" aria-hidden="true"><svg viewBox="0 0 16 10"><path d="M1 2 4.5 5 8 1 11.5 5 15 2 13 9H3Z" fill="currentColor" stroke="#582d00" strokeWidth=".7"/></svg><b>ن</b></span></button>)}
       {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{pageMode?toArabicDigits(Math.round(bookZoom*100))+"٪":toArabicDigits(size)+" بكسل"}</div>}
       <nav aria-label="التنقل في القراءة" className="noon-reader-nav">
         <button type="button" disabled={firstPage===1} onClick={()=>{changePage(firstPage-shownPages.length);window.scrollTo({top:0});}}>السابق</button>
@@ -1171,8 +1154,9 @@ export function QuranView({
             <button type="button" className="noon-action" aria-expanded={audioExpanded} aria-label="خيارات التلاوة" onClick={()=>setAudioExpanded(v=>!v)}><ChevronDown size={18} style={{transform:audioExpanded?'rotate(180deg)':undefined}}/></button>
             <button type="button" className="noon-action" onClick={stopAudio} aria-label="إيقاف التلاوة"><Square size={16}/></button>
           </div>
+          {continueClip&&<button className="noon-action w-full" onClick={()=>void startOrSeekSurahAudio(continueClip.surah,continueClip.end,continueClip.ayah)}>إكمال القراءة بعد التحديد</button>}
           {audioExpanded&&<div className="flex flex-wrap items-center justify-between gap-2">
-            {chosenReciter?.id==="islam_sobhi" && <button className="noon-action" onClick={async()=>{try{await downloadSyncedAudio(currentSurah);setAudioError("تم حفظ التلاوة على الجهاز");}catch{setAudioError("تعذر التنزيل من المصدر. يمكنك إضافة الملف من الإعدادات.");}}}>تنزيل صوت السورة</button>}
+            {chosenReciter?.id==="islam_sobhi" && <button className="noon-action" onClick={async()=>{try{await downloadSyncedAudio(currentSurah);setAudioError("تم حفظ التلاوة على الجهاز");}catch{setAudioError("تعذر التنزيل من المصدر. يمكنك إضافة الملف من الإعدادات.");}}}>حفظ صوت السورة دون إنترنت</button>}{chosenReciter?.id==="islam_sobhi"&&<button className="noon-action" onClick={async()=>{try{downloadBlob(await officialAudioFile(playingSurah??currentSurah),"Islam-Sobhi-"+(playingSurah??currentSurah)+".mp3");}catch(e){setAudioError((e as Error).message);}}}>تنزيل ملف السورة MP3</button>}
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -1383,6 +1367,7 @@ export function QuranView({
               </div>
 
               <div className="divide-y divide-[#C8A24E]/35">
+                <button type="button" className="w-full min-h-[44px] px-2 flex items-center justify-between" onClick={()=>{setExportTarget({surah:contextMenu.verse.surah,ayah:contextMenu.verse.ayah,endSurah:contextMenu.range?.endSurah??contextMenu.verse.surah,endAyah:contextMenu.range?.endAyah??contextMenu.verse.ayah});setExportFiles([]);setExportError('');setContextMenu(null);setBayanPopoverOpen(false)}}>تنزيل صوت الآية أو الآيات المحددة</button>
                 <button
                   type="button"
                   onClick={() => handleListenFromMenu(contextMenu)}
