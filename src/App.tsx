@@ -1,3 +1,5 @@
+import {loadQuranEditions,saveQuranEditions} from './utils/offlineStore';
+import type {QuranEdition} from './utils/quranEditions';
 import type {BayanScopeQuery} from './utils/bayanScopeSearch';
 import {loadHifz,HIFZ_KEY} from './utils/hifz';
 import {mergePersonalBackup,type PersonalBackup} from './utils/personalBackup';
@@ -118,7 +120,13 @@ export default function App() {
 
   // Quran dataset state
   const [quranStatus, setQuranStatus] = useState<'loading' | 'valid' | 'missing' | 'invalid'>('loading');
-  const [verses, setVerses] = useState<QuranVerse[]>([]);
+  const [canonicalVerses, setVerses] = useState<QuranVerse[]>([]);
+  const [editions,setEditions]=useState<QuranEdition[]>([]);
+  const [editionId,setEditionId]=useState(()=>loadLocalJson('qk_active_edition','approved'));
+  useEffect(()=>{void loadQuranEditions().then(setEditions)},[]);
+  const verses=editions.find(e=>e.id===editionId)?.verses??canonicalVerses;
+  const selectEdition=(id:string)=>{setEditionId(id);saveLocalJson('qk_active_edition',id)};
+  const addEdition=async(e:QuranEdition)=>{const next=[...editions,e];await saveQuranEditions(next);setEditions(next);selectEdition(e.id);};
   const [copyrightNotice, setCopyrightNotice] = useState<string[]>([]);
   const [validationSummary, setValidationSummary] = useState<QuranValidationSummary | undefined>();
   const [importError, setImportError] = useState<string | null>(null);
@@ -355,7 +363,7 @@ export default function App() {
     try {
       const downloadedAt = new Date().toISOString();
       await saveOfflineQuran({
-        verses,
+        verses:canonicalVerses,
         copyrightNotice,
         tanzilUrl: 'https://tanzil.net',
         downloadedAt,
@@ -786,6 +794,7 @@ export default function App() {
       {/* Global Settings Modal */}
       <SettingsModal
         verses={verses}
+        approvedVerses={canonicalVerses} editions={editions} editionId={editionId} onSelectEdition={selectEdition} onAddEdition={addEdition}
         open={settingsOpen}
         scope={settingsScope}
         getPersonalBackup={getPersonalBackup}
