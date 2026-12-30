@@ -1,3 +1,4 @@
+import {importQuranEdition,type QuranEdition} from '../utils/quranEditions';
 import {rankSmart} from '../utils/smartTextSearch';
 import {FontSettings} from './FontSettings';
 import { stripDiacriticsForSearch } from '../utils/arabicText';
@@ -20,7 +21,7 @@ import type { AppSettings, ReciterConfig, SettingsScope } from '../types';
 import { toArabicDigits } from '../utils/arabicText';
 
 interface SettingsModalProps {
-  verses:QuranVerse[]; open:boolean; onManageBayan:()=>void; scope:SettingsScope;
+  verses:QuranVerse[]; approvedVerses:QuranVerse[]; editions:QuranEdition[]; editionId:string; onSelectEdition:(id:string)=>void; onAddEdition:(edition:QuranEdition)=>Promise<void>; open:boolean; onManageBayan:()=>void; scope:SettingsScope;
   getPersonalBackup:()=>PersonalBackup; onRestorePersonalBackup:(data:PersonalBackup)=>Promise<void>;
   onScope:(scope:SettingsScope)=>void; onClose:()=>void;
   settings:AppSettings; onUpdateSettings:(patch:Partial<AppSettings>)=>void;
@@ -48,8 +49,9 @@ function Toggle({label,checked,onChange,disabled=false}:{label:string;checked:bo
  return <label className="flex items-center justify-between gap-3 min-h-11"><span>{label}</span><input type="checkbox" className="w-5 h-5 shrink-0 accent-[#135D66]" checked={checked} disabled={disabled} onChange={e=>onChange(e.target.checked)}/></label>;
 }
 
-export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRestorePersonalBackup,scope,onScope,onClose,settings,onUpdateSettings,quranLoaded,offlineDownloadedAt,downloadingOffline,onDownloadOfflineContent,reciters,onAddReciter,onRemoveReciter}:SettingsModalProps){
+export function SettingsModal({verses,approvedVerses,editions,editionId,onSelectEdition,onAddEdition,open,onManageBayan,getPersonalBackup,onRestorePersonalBackup,scope,onScope,onClose,settings,onUpdateSettings,quranLoaded,offlineDownloadedAt,downloadingOffline,onDownloadOfflineContent,reciters,onAddReciter,onRemoveReciter}:SettingsModalProps){
   const [settingsQuery,setSettingsQuery]=useState('');
+  const [editionStatus,setEditionStatus]=useState('');const [editionBusy,setEditionBusy]=useState(false);
   const [searchMode,setSearchMode]=useState<'exact'|'partial'|'smart'>('smart');
   const [profileName,setProfileName]=useState('');
   const [profiles,setProfiles]=useState<{name:string;patch:Partial<AppSettings>}[]>(()=>loadLocalJson('qk_reading_profiles',[]));
@@ -81,7 +83,7 @@ export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRes
   const child=quranChildren.includes(scope);
   const catalog:[SettingsScope,string,string][]=[
    ['home','التحكم بالخطوط','نوع الخط الخطوط حجم سماكة تباعد القرآن المصحف البيان المنتدى الملاحظات'],['home','المظهر والواجهة','لون خلفية الخيارات الأزرار خط التطبيق الوضع الليلي حجم الخط'],['home','تثبيت التطبيق والعمل دون إنترنت','تنزيل التخزين حفظ البيانات تحميل شبكة'],['home','نقل البيانات الشخصية بين الأجهزة','نسخ احتياطي استعادة تسجيلات ملاحظات'],['home','الوفد المكرمين والإشعارات','تنبيهات صوت نص الترحيب'],
-   ['quranHome','مؤشر تحديد النص','تحديد نسخ حجم المؤشر'],['quranHome','النص القرآني والعلامات','التجويد سماكة الخط أرقام الآيات الوقف ألوان'],['quranHome','عرض القراءة والشاشة','ملاءمة تلقائي تقليب الصفحات حركة'],['quranHome','ملفات القراءة الشخصية','ملف نهاري ليلي حفظ قراءة كبيرة خط'],
+   ['quranHome','مؤشر تحديد النص','تحديد نسخ حجم المؤشر'],['quranHome','اختيار نص القرآن ونسخة الخط','استيراد ملف TXT XML JSON الرسم العثماني'],['quranHome','النص القرآني والعلامات','التجويد سماكة الخط أرقام الآيات الوقف ألوان'],['quranHome','عرض القراءة والشاشة','ملاءمة تلقائي تقليب الصفحات حركة'],['quranHome','ملفات القراءة الشخصية','ملف نهاري ليلي حفظ قراءة كبيرة خط'],
    ['quran','عرض القرآن الرقمي','حجم خط الصفحة الواحدة صفحتين تكبير'],['mushaf','عرض المصحف وتكبيره','صفحة صفحتين حجم خط ملء الشاشة'],['mushaf','ورقة المصحف والنقش','خلفية الورقة لون نقش اطار'],['audio','إدارة القراء','الصوت قارئ تلاوة اسلام صبحي'],['audio','ملفات التلاوة المحلية','الصوت تنزيل حفظ تلاوات'],['hifz','أهداف الحفظ والمراجعة','التسميع ميكروفون التكرار خط الحفظ'],['bayan','إعدادات البيان الحق للقرآن','ملف البيانات تحميل خط'],['notes','عرض الملاحظات والتسجيلات','التسجيل الصوتي التذكيرات'],['forum','عرض مواضيع المنتدى','الترتيب'],['search','طريقة البحث','مطابق جزئي ذكي'],['ai','المساعد الذكي','الذكاء الاصطناعي الخادم'],...Object.keys(labels).map(k=>[k as SettingsScope,'التحكم بالألوان','لون خلفية الخيارات الأزرار خط النص تظليل'] as [SettingsScope,string,string])];
   const query=stripDiacriticsForSearch(settingsQuery);
   const matches=query?searchMode==='smart'?rankSmart(catalog,query,([sc,title,terms])=>title+' '+terms+' '+labels[sc]):catalog.filter(([sc,title,terms])=>{const t=stripDiacriticsForSearch(title+' '+terms+' '+labels[sc]);return searchMode==='exact'?(' '+t+' ').includes(' '+query+' '):searchMode==='partial'?t.includes(query):t.includes(query);}):[];
@@ -95,7 +97,7 @@ export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRes
         <button type="button" onClick={onClose} aria-label="إغلاق الإعدادات" className="w-10 h-10 shrink-0 rounded-full grid place-items-center hover:bg-black/5 dark:hover:bg-white/10"><X size={20}/></button>
       </header>
       <div ref={scroller} className="p-4 overflow-y-auto overscroll-contain space-y-3" key="settings-scroll">
-        <div className="space-y-2"><input aria-label="البحث في الإعدادات" type="search" className={field} value={settingsQuery} onChange={e=>setSettingsQuery(e.target.value)} placeholder="ابحث في جميع الإعدادات…"/>{settingsQuery&&<><div className="flex gap-1">{([['smart','ذكي (تلقائي)'],['exact','مطابق'],['partial','جزئي']] as const).map(([m,l])=><button key={m} className="noon-action flex-1" aria-pressed={searchMode===m} onClick={()=>setSearchMode(m)}>{l}</button>)}</div><p className="text-xs">{toArabicDigits(matches.length)} نتيجة</p>{matches.map(([sc,title],i)=><button key={sc+title+i} className="noon-action w-full text-right" onClick={()=>jumpSetting(sc,title)}>{title}<small className="block opacity-70">{labels[sc]}</small></button>)}</>}</div>
+        <div className="space-y-2"><input aria-label="البحث في الإعدادات" type="search" className={field} value={settingsQuery} onChange={e=>setSettingsQuery(e.target.value)}/>{settingsQuery&&<><div className="flex gap-1">{([['smart','ذكي (تلقائي)'],['exact','مطابق'],['partial','جزئي']] as const).map(([m,l])=><button key={m} className="noon-action flex-1" aria-pressed={searchMode===m} onClick={()=>setSearchMode(m)}>{l}</button>)}</div><p className="text-xs">{toArabicDigits(matches.length)} نتيجة</p>{matches.map(([sc,title],i)=><button key={sc+title+i} className="noon-action w-full text-right" onClick={()=>jumpSetting(sc,title)}>{title}<small className="block opacity-70">{labels[sc]}</small></button>)}</>}</div>
         {!settingsQuery&&<>
         {!general&&<nav aria-label="أقسام الإعدادات" className="flex gap-2 flex-wrap">
           {child&&<button type="button" onClick={()=>onScope('quranHome')} className="noon-action text-sm">إعدادات القرآن العظيم</button>}
@@ -135,6 +137,12 @@ export function SettingsModal({verses,open,onManageBayan,getPersonalBackup,onRes
         </Category>}
         {scope==='quranHome'&&<>
           <Category title="أقسام القرآن العظيم" expanded>{quranChildren.map(sectionLink)}</Category>
+          <Category title="اختيار نص القرآن ونسخة الخط" expanded>
+            <label className="block">نسخة النص<select className={field} value={editions.some(e=>e.id===editionId)?editionId:'approved'} onChange={e=>onSelectEdition(e.target.value)}><option value="approved">الرسم العثماني المعتمد</option>{editions.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+            <label className="noon-action flex items-center justify-center cursor-pointer">إضافة نص قرآني من الجهاز<input className="sr-only" type="file" accept=".txt,.xml,.json,.csv,.tsv" disabled={editionBusy} onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(!f)return;setEditionBusy(true);setEditionStatus('جارٍ فحص الملف…');try{await onAddEdition(await importQuranEdition(f,approvedVerses));setEditionStatus('تم حفظ النسخة محليًا دون استبدال النص المعتمد.');}catch(err){setEditionStatus((err as Error).message);}finally{setEditionBusy(false);}}}/></label>
+            <p className="text-xs">TXT، XML، JSON، CSV، TSV. يشترط اكتمال الآيات ومطابقتها للنص المعتمد؛ يحتفظ التطبيق باسم الملف.</p>
+            {editionStatus&&<p role="status" className="text-sm">{editionStatus}</p>}
+          </Category>
           <Category title="النص القرآني والعلامات">
             <label className="block">سماكة خط القرآن والأرقام <output>{settings.quranWeight??0}</output><input type="range" min={-2} max={3} step={1} value={settings.quranWeight??0} onChange={e=>onUpdateSettings({quranWeight:+e.target.value})} className="block w-full accent-[#135D66]"/></label>
             <p className="font-quran text-2xl text-center" style={{WebkitTextStroke:Math.abs(settings.quranWeight??0)*.12+'px '+((settings.quranWeight??0)<0?'#f7f1e2':'currentColor')}}>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ ١</p>
