@@ -26,7 +26,7 @@ export async function getRecording(surah:number):Promise<Metadata>{
   const m=await jsonData<RecordingMeta>(API+surah);
   if(m.surah!==surah||!m.files?.original?.url)throw Error('ملف التسجيل غير متاح');
   const url=new URL(m.files.original.url);
-  if(url.protocol!=='https:'||!/(^|\.)mp3quran\.net$/.test(url.hostname))throw Error('مصدر صوت غير معتمد');
+  if(url.protocol!=='https:'||!/(^|\.)mp3quran\.net$/.test(url.hostname)||url.pathname!==new URL(officialSyncedUrl(surah)).pathname)throw Error('مصدر صوت غير معتمد');
   const [words,ayahs]=await Promise.all([m.timings?.includes('word')?jsonData<WordData>(API+surah+'/word-timings?include=text').catch(()=>null):null,m.timings?.includes('ayah')?jsonData<AyahData>(API+surah+'/ayah-timings').catch(()=>null):null]);
   const wordData=words?.surah===surah&&Array.isArray(words.words)?words:null;
   const ayahData=ayahs?.surah===surah&&Array.isArray(ayahs.ayahs)?ayahs:null;
