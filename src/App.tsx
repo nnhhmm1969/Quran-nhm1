@@ -1,3 +1,4 @@
+import type {BayanScopeQuery} from './utils/bayanScopeSearch';
 import {loadHifz,HIFZ_KEY} from './utils/hifz';
 import {mergePersonalBackup,type PersonalBackup} from './utils/personalBackup';
 import {closeBackLayer,requestAppBack} from './utils/backNavigation';
@@ -127,7 +128,7 @@ export default function App() {
   const [currentSurah, setCurrentSurah] = useState(() => loadLocalJson("qk_position_v1", {surah:1,ayah:1}).surah);
   const [focusedAyah, setFocusedAyah] = useState<number | null>(() => loadLocalJson("qk_position_v1", {surah:1,ayah:1}).ayah);
   const [bayanFocusLocation, setBayanFocusLocation] = useState<TextLocationRef | null>(null);
-  const [focusedPdfTarget, setFocusedPdfTarget] = useState<{ pdfId: string; pageNumber: number } | null>(null);
+  const [focusedPdfTarget, setFocusedPdfTarget] = useState<{ pdfId: string; pageNumber: number; match?:BayanScopeQuery } | null>(null);
 
   // Modals triggered from Quran or Notes
   const [noteModalState, setNoteModalState] = useState<{
@@ -495,9 +496,9 @@ export default function App() {
     window.alert("مزامنة موسوعة البيان تحتاج إلى خادم التطبيق.");
   };
 
-  const openPdfPageInBayan = (pdfId: string, pageNumber: number) => {
+  const openPdfPageInBayan = (pdfId: string, pageNumber: number, match?:BayanScopeQuery) => {
 
-    setFocusedPdfTarget({ pdfId, pageNumber });
+    setFocusedPdfTarget({ pdfId, pageNumber, match });
     setBayanFocusLocation(null);
     setActiveSection('bayan');
   };
