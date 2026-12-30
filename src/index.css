@@ -760,3 +760,10 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .qk-wide-search-form>input[type=search]{flex:0 0 100%;width:100%;min-height:54px;font-size:16px;box-sizing:border-box}.bayan-input[type=search],.qka-search input,.bayan-search-field input{font-size:16px;min-width:0;width:100%}.bayan-search-field{flex:1;min-height:45px!important}.qk-forum-section .forum-option-grid{max-width:900px;margin-inline:auto}.qk-forum-section .forum-option-grid .forum-link-pill{aspect-ratio:1.45;min-height:110px}
 
 .qk-search-domains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.qk-search-domains button{min-height:64px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #398cb5;border-radius:14px;font-size:15px;color:#16374b}.qk-search-domains button[aria-pressed=true]{background:#175979!important;color:#fff!important;box-shadow:0 2px 7px #17597933}.qk-search-domains button[aria-pressed=true] svg{color:#fff}
+
+/* Print workspace: preserve the existing Bayan theme while clarifying the selected mode. */
+.bayan-print-workspace .bayan-row-actions button[aria-pressed=true]{background:#147b9c;color:white;border-color:#116682}
+.bayan-print-workspace .bayan-row-actions{gap:8px;flex-wrap:wrap}
+.bayan-print-workspace label{min-width:0}
+.bayan-print-workspace details summary{cursor:pointer;padding:9px;font-weight:700}
+.bayan-print-workspace .bayan-local-card{padding:12px}
