@@ -1,3 +1,4 @@
+import {SearchAssist,rememberSearch} from './SearchAssist';
 import type {BayanScopeQuery} from '../utils/bayanScopeSearch';
 import {SearchHighlight} from './SearchHighlight';
 import { BayanCorpusSearch } from './BayanCorpusSearch';
@@ -41,7 +42,7 @@ function SmartSearchPanel({
   const [submitted,setSubmitted]=useState<{query:string;mode:'literal'|'partial'|'smart';serial:number}|null>(null);
   const [limit,setLimit]=useState(40);
   const [mode,setMode]=useState<'partial'|'exact'|'smart'>('smart');
-  const [query, setQuery] = useState(prior.query);
+  const [query, setQuery] = useState(prior.domain===domain?prior.query:'');
   const [exactResults, setExactResults] = useState<SearchMatchItem[]>([]);
   const [relatedResults, setRelatedResults] = useState<SearchMatchItem[]>([]);
   const [searched, setSearched] = useState(false);
@@ -53,6 +54,7 @@ function SmartSearchPanel({
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
+    rememberSearch('quran',trimmed);
 
     setSemanticError(null);
     setSearched(true);setLimit(40);
@@ -135,6 +137,7 @@ function SmartSearchPanel({
             <span>بحث</span>
           </button>
         </form>
+        <SearchAssist domain="quran" query={query} onQuery={setQuery}/>
 
         {!quranLoaded && (
           <div className="p-3 rounded-xl bg-[#FCEAE8]/85 dark:bg-[#3A181A]/65 border border-[#C95C5C]/50 text-xs flex items-center gap-2 text-[#8B1E24] dark:text-[#F5A8A8]">
@@ -153,7 +156,7 @@ function SmartSearchPanel({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display-ar font-bold text-lg">
-                نتائج القرآن ({toArabicDigits(exactResults.length)})
+                نتائج القرآن ({toArabicDigits(exactResults.length+relatedResults.length)})
               </h3>
               {mode==='smart'&&semanticEnabled&&query.trim() && !exactResults.some(r=>r.kind==='exact') && relatedResults.length === 0 && !loadingSemantic && (
                 <button

@@ -31,8 +31,9 @@ export function createSmartTextMatcher(query:string){
    return 0;
   });cache.set(word,prior);return prior;
  };
- return {needle,match(text:string):SmartTextHit|undefined{
-  if(!needle)return;const n=normalizeSearchText(text);
+ return {needle,match(text:string):SmartTextHit|undefined{return matchNormalized(normalizeSearchText(text));},matchNormalized};
+ function matchNormalized(n:string):SmartTextHit|undefined{
+  if(!needle)return;
   if((' '+n+' ').includes(' '+needle+' ')){const count=(' '+n+' ').split(' '+needle+' ').length-1;return {score:300+Math.min(count,9),kind:'exact',words:raw,corrections:[]};}
   if(n.includes(needle))return {score:220+Math.min(n.split(needle).length-1,9),kind:'partial',words:raw,corrections:[]};
   if(!terms.length)return;
@@ -41,7 +42,7 @@ export function createSmartTextMatcher(query:string){
   const matched=best.filter(v=>v.score>0);if(matched.length<Math.max(1,Math.ceil(terms.length*.6)))return;
   const corrections=best.flatMap((v,i)=>v.score>0&&v.score<=6&&v.word!==terms[i]?[v.word]:[]);
   return {score:60+Math.round(best.reduce((sum,v)=>sum+v.score,0)*10/terms.length),kind:'smart',words:matched.map(v=>v.word),corrections};
- }};
+ }
 }
 export function rankSmart<T>(items:readonly T[],query:string,text:(item:T)=>string):T[]{
  if(!query.trim())return [...items];const matcher=createSmartTextMatcher(query);

@@ -36,12 +36,16 @@ export function indexReadingText(root:HTMLElement){
   const i=snap(offset),ep=endpoint(i,!start);if(!ep)return null;
   const r=root.ownerDocument.createRange();r.setStart(ep.node,ep.offset);r.collapse(true);
   const caret=Array.from(r.getClientRects()).find(b=>b.height>0);
-  if(caret){const h=caret.height;return {x:caret.left,y:caret.top+h*.87,lineY:caret.top+h*.52};}
+  if(caret){const h=caret.height;return {x:caret.left,y:caret.top+h*.87,lineY:caret.top+h*.52,textSize:Math.min(h,parseFloat(getComputedStyle(ep.node.parentElement??root).fontSize)||h)};}
   const boundaries=localBounds(i),prev=boundaries.filter(b=>b<i).at(-1)??i,next=boundaries.find(b=>b>i)??i;
   const word=range(start?i:prev,start?next:i);const box=word?.getBoundingClientRect();
-  if(!box||!box.height)return null;const rtl=getComputedStyle(ep.node.parentElement??root).direction==='rtl';return {x:start===rtl?box.right:box.left,y:box.top+box.height*.87,lineY:box.top+box.height*.52};
+  if(!box||!box.height)return null;const rtl=getComputedStyle(ep.node.parentElement??root).direction==='rtl';return {x:start===rtl?box.right:box.left,y:box.top+box.height*.87,lineY:box.top+box.height*.52,textSize:Math.min(box.height,parseFloat(getComputedStyle(ep.node.parentElement??root).fontSize)||box.height)};
  }
- return {text,total,snap,range,at,point};
+ function wordPreview(offset:number){
+  const word=initialTextWord(text,offset);if(!word)return null;const ep=endpoint(word.anchor);if(!ep)return null;const style=getComputedStyle(ep.node.parentElement??root);
+  return {text:text.slice(word.anchor,word.end),font:style.fontFamily,size:parseFloat(style.fontSize),weight:style.fontWeight,direction:style.direction==='ltr'?'ltr' as const:'rtl' as const};
+ }
+ return {text,total,snap,range,at,point,wordPreview};
 }
 export function nearestBoundary(boundaries:readonly number[],target:number){
  let lo=0,hi=boundaries.length-1;while(lo<hi){const mid=(lo+hi)>>>1;if(boundaries[mid]<target)lo=mid+1;else hi=mid;}

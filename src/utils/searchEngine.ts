@@ -1,3 +1,4 @@
+import {createLocalTopicMatcher} from './localTopics';
 import { SurahMeta } from '../data/mushafMetadata';
 import { parseVerseQueryReference, stripDiacriticsForSearch, fromArabicDigits } from './arabicText';
 import { QuranVerse } from './quranParser';
@@ -134,5 +135,6 @@ export function searchQuranMode(verses:QuranVerse[],query:string,surahs:SurahMet
   const score=hit?.score??220;
   return [{v,score,hit}];
  }).sort((a,b)=>b.score-a.score);
+ if(!matches.length){const topic=createLocalTopicMatcher(query);return verses.flatMap(v=>{const hit=topic.match(expandedSearch(v.text));return hit?[{v,hit}]:[]}).sort((a,b)=>b.hit.score-a.hit.score).map(({v,hit})=>({id:v.id,surah:v.surah,ayah:v.ayah,surahName:names.get(v.surah)??String(v.surah),text:v.text,kind:'related' as const,reason:'صلة موضوعية محلية بحسب ألفاظ: '+hit.words.join('، ')}));}
  return bestSearchTier(matches,x=>x.score).map(({v,hit,score})=>({id:v.id,surah:v.surah,ayah:v.ayah,surahName:names.get(v.surah)??String(v.surah),text:v.text,kind:score>=220?'exact':'related',reason:hit?.corrections.length?'تصحيح إملائي محتمل: '+hit.corrections.join('، '):hit?.kind==='partial'?'مطابقة جزئية':score<220?'صلة الكلمات محليًا':undefined}));
 }

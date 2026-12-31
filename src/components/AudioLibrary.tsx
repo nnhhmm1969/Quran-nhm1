@@ -1,3 +1,4 @@
+import {ISLAM_SOBHI_OFFICIAL_VIDEOS} from '../data/islamSobhiOfficialLinks';
 import {officialAudioFile} from '../utils/audioExport';
 import {downloadBlob} from '../utils/bayanPersonal';
 import {rankSmart} from '../utils/smartTextSearch';
@@ -106,7 +107,7 @@ export function AudioLibrary({open,onClose,onOpen,reciters,reciterId,onReciter,o
  {player}
  <button className="qka-secondary w-full" disabled={!!task||deviceBusy} onClick={()=>void prepareDeviceFile(selected)}><Download size={18}/> {deviceBusy?'جاري تجهيز الملف…':'تنزيل ملف السورة إلى الجهاز'}</button>
  {deviceFile&&<button className="qka-secondary w-full" onClick={()=>downloadBlob(deviceFile.blob,deviceFile.name)}><Download size={18}/> حفظ الملف على الجهاز · {deviceFile.name}</button>}
- {reciterId==='islam_sobhi'&&<p className="qka-notice">تم تدقيق ١٠٩ سور. الصافات والزمر وغافر والجاثية والطلاق غير متاحة من المصدر المدقّق؛ لن نستبدلها بقارئ آخر.</p>}
+ {reciterId==='islam_sobhi'&&<details className="qka-notice"><summary className="cursor-pointer font-bold">تدقيق التلاوات: ١٠٩ من ١١٤ سورة · تفاصيل السور الخمس الناقصة</summary><p>لن نستبدل صوت إسلام صبحي بقارئ آخر. وجدنا تسجيلات رسمية منفصلة؛ ليست ملفات MP3 مدققة أو متزامنة مع الآيات.</p><div className="grid gap-2 mt-2">{[37,39,40,45,65].map(n=>{const video=ISLAM_SOBHI_OFFICIAL_VIDEOS[n];return <div key={n} className="flex items-center justify-between gap-2 flex-wrap"><strong>سورة {SURAH_METADATA[n-1]?.name}</strong>{video?<a className="noon-action" href={video.url} target="_blank" rel="noopener noreferrer">{video.complete?'استماع للسورة كاملة (القناة الرسمية)':'استماع لجزء من السورة (القناة الرسمية)'}</a>:<span>لم نجد تسجيلاً كاملاً موثوقاً</span>}</div>})}</div></details>}
  <div className="qka-library-heading"><div><h2>مكتبة السور</h2><p>{offline?<><WifiOff size={14}/> دون إنترنت</>:toArabicDigits(saved.length)+' من '+toArabicDigits(available.length)+' سورة محفوظة'}</p></div><button className="qka-secondary" disabled={!!task||offline} onClick={()=>void downloadMany(available.filter(s=>!saved.includes(s)))}><Download size={17}/> تنزيل الكل</button></div>
  {task&&<div className="qka-download" role="status"><div><strong>تنزيل {getSurahMeta(task.surah)?.name}</strong><button onClick={()=>downloadAbort.current?.abort()} aria-label="إيقاف التنزيل"><X size={18}/></button></div><progress max={100} value={progress??undefined}/><small>{progress===null?(task.received/1048576).toFixed(1)+' MB':progress+'%'} · {task.done} / {task.count}</small></div>}
  {notice&&<p className="qka-notice" role="status">{notice}</p>}

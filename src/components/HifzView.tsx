@@ -6,7 +6,7 @@ import {PAGE_STARTS,pageForIndex} from '../data/pageStarts';
 import {tokenizeAyahWords,toArabicDigits} from '../utils/arabicText';
 import type {QuranVerse} from '../utils/quranParser';
 import type {AppSettings,ReciterConfig} from '../types';
-import {dailyQueue,dueVerses,dayKey,streak,loadHifz,rateVerse,parseHifz,HIFZ_KEY,spokenPrefix,confirmedRecitation,compareRecitation,type RecitationDifference,type Rating,type HifzData} from '../utils/hifz';
+import {dailyQueue,dueVerses,dayKey,streak,loadHifz,rateVerse,parseHifz,HIFZ_KEY,spokenPrefix,createRecitationGate,compareRecitation,type RecitationDifference,type Rating,type HifzData} from '../utils/hifz';
 import {getRecording,makeRecordedTimeline,localSyncedAudio,downloadSyncedAudio,recordedAtTime,verifiedStreamingUrl} from '../utils/recordedSync';
 import {AyahMedallion} from './AyahMedallion';
 
@@ -34,7 +34,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
  const [tabTrail,setTabTrail]=useState<(typeof tab)[]>([]);const [sessionOrigin,setSessionOrigin]=useState<typeof tab|null>(null);
  const [page,setPage]=useState(()=>pageForIndex(Math.max(0,verses.findIndex(v=>v.id===initial))));const [surah,setSurah]=useState(()=>verses.find(v=>v.id===initial)?.surah??1);
  const [mode,setMode]=useState<'page'|'surah'>('page');const [rangeStart,setRangeStart]=useState(0),[rangeEnd,setRangeEnd]=useState(0);const [queue,setQueue]=useState<string[]>(()=>initial?[initial]:verses.slice(PAGE_STARTS[0],PAGE_STARTS[1]).map(v=>v.id));const [position,setPosition]=useState(0);
- const [transcript,setTranscript]=useState('');const [comparison,setComparison]=useState<RecitationDifference[]|null>(null);const [revealed,setRevealed]=useState(0);const [visible,setVisible]=useState(!settings.hifzHideText);
+ const [confirmedWords,setConfirmedWords]=useState(0);const [transcript,setTranscript]=useState('');const [comparison,setComparison]=useState<RecitationDifference[]|null>(null);const [revealed,setRevealed]=useState(0);const [visible,setVisible]=useState(!settings.hifzHideText);
  const [repeat,setRepeat]=useState(settings.hifzRepeats);const [playing,setPlaying]=useState(false);const [spoken,setSpoken]=useState(false);const [activeWord,setActiveWord]=useState(-1);const [downloading,setDownloading]=useState(false);
  const [micState,setMicState]=useState<MicState>('idle');const [micNotice,setMicNotice]=useState('');const [speechMode,setSpeechMode]=useState<SpeechMode>('local');
  const [showOnline,setShowOnline]=useState(false);const [canInstall,setCanInstall]=useState(false);
@@ -54,7 +54,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
  function endMic(state:MicState,message:string){stopSpeech();setMicState(state);setMicNotice(message);}
  function stopMicByUser(){endMic('ended','توقف التسميع الصوتي. يمكنك البدء من جديد.');}
 
- function reset(){stopAudio();stopSpeech();setShowOnline(false);setCanInstall(false);setVisible(!settings.hifzHideText);setRevealed(0);setTranscript('');setComparison(null);setNotice('');start.current=Date.now();}
+ function reset(){stopAudio();stopSpeech();setShowOnline(false);setCanInstall(false);setVisible(!settings.hifzHideText);setRevealed(0);setConfirmedWords(0);setTranscript('');setComparison(null);setNotice('');start.current=Date.now();}
  function begin(items:QuranVerse[]){if(!items.length){setNotice('لا توجد آيات في هذا الاختيار الآن.');return;}reset();setSessionOrigin(tab);setQueue(items.map(x=>x.id));setPosition(0);setTab('practice');}
  function move(index:number){if(index<0||index>=queue.length)return;reset();setPosition(index);}
  function assess(rating:Rating){if(!v)return;const next=rateVerse(data,v.id,rating,(Date.now()-start.current)/1000);reset();store(next);if(position+1<queue.length)setPosition(position+1);else{setQueue([]);setSessionOrigin(null);setTab('today');setNotice('اكتملت جلسة التسميع. حُفظ تقييمك وموعد المراجعة على الجهاز.');}}
@@ -101,6 +101,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
   if(!v)return;
   window.dispatchEvent(new Event('qk-reader-audio-start'));stopAudio();stopSpeech();setNotice('');setSpeechMode(mode);setShowOnline(false);setCanInstall(false);
   const generation=++micGeneration.current;
+  setConfirmedWords(0);setTranscript('');setComparison(null);
   setMicState('checking');setMicNotice(mode==='local'?'جارٍ التحقق من التعرّف العربي على الجهاز…':'بانتظار إذن الميكروفون وبدء خدمة المتصفح…');
   const C=speechClass();
   if(!C){endMic('error','التعرّف الصوتي غير مدعوم هنا. يمكنك اختبار الميكروفون أو التسجيل الصوتي والتسميع اليدوي.');return;}
@@ -141,13 +142,23 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
    }
    if(generation!==micGeneration.current)return;
    s.lang=language;s.interimResults=false;s.continuous=true;s.maxAlternatives=1;speech.current=s;
-   let speechDetected=false;let receivedText=false;
+   const gate=createRecitationGate();let receivedText=false;
    const idleTimeout=()=>{clearMicTimer();micTimer.current=setTimeout(()=>{if(speech.current===s)endMic('ended',receivedText?'انتهى الاستماع لعدم وجود قراءة إضافية.':'لم تُسمع قراءة واضحة. لم تُكشف أي كلمات تلقائيًا.');},16000);};
    const listening=()=>{if(speech.current!==s)return;setSpoken(true);setMicState('listening');setMicNotice('الميكروفون جاهز · بانتظار قراءتك، لم يُحتسب شيء بعد.');idleTimeout();};
    s.onstart=listening;s.onaudiostart=listening;
-   s.onspeechstart=()=>{if(speech.current!==s)return;speechDetected=true;idleTimeout();setMicNotice('التُقط صوت كلام · بانتظار نتيجة التعرّف.');};
-   s.onspeechend=()=>{if(speech.current===s)idleTimeout();};
-   s.onresult=e=>{if(speech.current!==s)return;const transcript=confirmedRecitation(e.results,speechDetected);if(!transcript)return;receivedText=true;setTranscript(transcript);setComparison(null);const n=spokenPrefix(v.text,transcript);setRevealed(r=>Math.max(r,n));setMicNotice('نتيجة التعرّف · '+ar(n)+' / '+ar(tokens.length)+' كلمة متطابقة تقريبًا.');idleTimeout();};
+   s.onspeechstart=()=>{if(speech.current!==s)return;gate.speechStart();idleTimeout();setMicNotice('التُقط صوت كلام · بانتظار نتيجة التعرّف.');};
+   s.onspeechend=()=>{if(speech.current===s){gate.speechEnd(performance.now());idleTimeout();}};
+   s.onresult=e=>{if(speech.current!==s)return;
+    const result=gate.result(e.results,e.resultIndex??0,performance.now());
+    if(result.uncertain){endMic('ended','لم يتأكد محرك التعرّف من جزء من القراءة. لم تقدم العلامة بعد موضع الشك؛ أعد التسميع من أول الآية.');return;}
+    if(!result.changed)return;
+    receivedText=true;setTranscript(result.transcript);
+    const n=spokenPrefix(v.text,result.transcript),diff=compareRecitation(v.text,result.transcript);setComparison(diff);
+    setRevealed(r=>Math.max(r,n));setConfirmedWords(n);
+    const wrong=diff.some(x=>x.kind==='changed'||x.kind==='extra');
+    setMicNotice(wrong?'توقف التقدم عند أول اختلاف أو زيادة · '+ar(n)+' / '+ar(tokens.length)+' كلمة مؤكدة تقريبًا. راجع المقارنة.':'نتيجة التعرّف · '+ar(n)+' / '+ar(tokens.length)+' كلمة متطابقة تقريبًا.');
+    idleTimeout();
+   };
    s.onerror=e=>{if(speech.current!==s)return;const code=e?.error??'unknown';endMic('error',micError(code));if(mode==='local'&&['language-not-supported','service-not-allowed','network'].includes(code))setShowOnline(true);};
    s.onend=()=>{if(speech.current!==s)return;clearMicTimer();speech.current=null;setSpoken(false);setMicState('ended');setMicNotice(receivedText?'انتهى الاستماع. اضغط الميكروفون للبدء مرة أخرى.':'لم تُلتقط قراءة واضحة. لم يُحتسب تسميع.');};
    micTimer.current=setTimeout(()=>{if(speech.current===s)endMic('error','لم يبدأ الاستماع بعد. تحقق من إذن الميكروفون أو اضغط اختبار الميكروفون.');},20000);
@@ -180,7 +191,7 @@ export function HifzView({verses,settings,reciters,initial,initialTab,onExit,onS
  <button className="noon-action w-full" onClick={e=>{begin(practiceRange);e.currentTarget.closest('details')?.removeAttribute('open');}}>ابدأ التسميع · {ar(practiceRange.length)} آية</button>
  <details><summary className="cursor-pointer">اختيار آية بعينها</summary><div className="grid grid-cols-5 gap-1 mt-2">{section.map(x=><button className="noon-action !px-1" key={x.id} onClick={()=>begin([x])} aria-label={getSurahMeta(x.surah)?.name+' آية '+x.ayah}>{ar(x.ayah)}</button>)}</div></details></details>
  {v&&<div className="hifz-card space-y-3"><div className="flex justify-between gap-2"><strong>سورة {getSurahMeta(v.surah)?.name} · آية {ar(v.ayah)}</strong><span>{ar(position+1)} / {ar(queue.length)}</span></div>
- <div className="hifz-paper font-quran" aria-label={visible||revealed===tokens.length?v.text:'نص مخفي للتسميع'} style={{fontSize:settings.hifzFontSize}}>{tokens.map((t,i)=><button key={i} type="button" data-quran-word className={'hifz-word '+((visible||i<revealed)?'':'hifz-hidden ')+(activeWord===i?' hifz-sounding':'')} style={{color:t.isDivineName?'var(--qk-divine, '+settings.divineColor+')':undefined}} onClick={()=>{if(!visible&&i>=revealed)setRevealed(i+1);else void listen(t.wordIndex);}} aria-label={visible||i<revealed?'استماع إلى '+t.word:'كشف الكلمة '+ar(i+1)}><span aria-hidden={!visible&&i>=revealed}>{t.word}</span></button>)} <AyahMedallion ayahNumber={v.ayah}/></div>
+ <div className="hifz-paper font-quran" aria-label={visible||revealed===tokens.length?v.text:'نص مخفي للتسميع'} style={{fontSize:settings.hifzFontSize}}>{tokens.map((t,i)=><button key={i} type="button" data-quran-word className={'hifz-word '+((visible||i<revealed)?'':'hifz-hidden ')+(activeWord===i?' hifz-sounding':'')+(confirmedWords>i?' hifz-confirmed':'')} style={{color:t.isDivineName?'var(--qk-divine, '+settings.divineColor+')':undefined}} onClick={()=>{if(!visible&&i>=revealed)setRevealed(i+1);else void listen(t.wordIndex);}} aria-label={visible||i<revealed?'استماع إلى '+t.word:'كشف الكلمة '+ar(i+1)}><span aria-hidden={!visible&&i>=revealed}>{t.word}</span></button>)} <AyahMedallion ayahNumber={v.ayah}/></div>
  <div className="qk-mic-wrap" data-mic-state={micState}>
   <button className="qk-mic" type="button" aria-label={spoken?'إيقاف التسميع':micState==='checking'?'إلغاء محاولة تشغيل الميكروفون':'ابدأ التسميع الصوتي'} aria-pressed={spoken} aria-busy={micState==='checking'} onClick={()=>spoken||micState==='checking'?stopMicByUser():void voice()}>{spoken||micState==='checking'?<Square size={27}/>:<Mic size={31}/>}</button>
   <span className="font-semibold" title={speechMode==='local'?'محلي':'متصل'}>{spoken?'الميكروفون جاهز · اضغط للإيقاف':micState==='checking'?'جارٍ التشغيل… اضغط للإلغاء':'ابدأ التسميع الصوتي'}</span>

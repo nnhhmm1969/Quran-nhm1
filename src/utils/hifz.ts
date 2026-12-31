@@ -74,3 +74,32 @@ export function confirmedRecitation(results:ArrayLike<{isFinal?:boolean;0?:{tran
   return speechWords(a.transcript).length?a.transcript.trim():'';
  }).filter(Boolean).join(' ');
 }
+
+type SpeechResult={isFinal?:boolean;0?:{transcript?:string;confidence?:number}};
+/** A result is eligible only for the current, recent speech event. Handle only
+ * new final indices, not the whole cumulative result array on every callback.
+ * Reject ambiguous chunks instead of silently skipping them and joining later
+ * words to the matched prefix. No timer, speech-start event or mic-ready event
+ * reveals words by itself. */
+export function createRecitationGate(graceMs=4500){
+ let active=false,lastEnd=-Infinity,graceConsumed=false,seen=0,parts:string[]=[],uncertain=false;
+ return {
+  speechStart(){active=true;graceConsumed=false;},
+  speechEnd(now:number){active=false;lastEnd=now;graceConsumed=false;},
+  result(results:ArrayLike<SpeechResult>,resultIndex:number,now:number){
+   const eligible=active||(!graceConsumed&&now-lastEnd>=0&&now-lastEnd<=graceMs);
+   const fresh:string[]=[];let examined=false;
+   const from=Math.max(seen,Math.max(0,Math.floor(resultIndex||0)));
+   for(let i=from;i<results.length;i++){
+    const r=results[i];if(!r?.isFinal)break;seen=i+1;
+    if(!eligible)continue;
+    examined=true;const t=confirmedRecitation([r],true);
+    if(!t){uncertain=true;break;}fresh.push(t);
+   }
+   if(!active&&examined)graceConsumed=true;
+   if(!eligible||!examined)return {changed:false,transcript:parts.join(' '),uncertain};
+   if(!uncertain)parts.push(...fresh);
+   return {changed:!uncertain&&fresh.length>0,transcript:parts.join(' '),uncertain};
+  }
+ };
+}

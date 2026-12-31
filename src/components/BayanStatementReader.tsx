@@ -1,4 +1,5 @@
 import {SelectionHandle} from './SelectionHandle';
+import {SelectionMagnifier} from './SelectionMagnifier';
 import {useBayanSelection} from '../utils/useBayanSelection';
 import {createSmartTextMatcher} from '../utils/smartTextSearch';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -153,6 +154,7 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
    {visual&&<>{sheet}<div className="bayan-paper-footer"><a href={entry.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي · {entry.date}</a></div></>}
    {!visual&&<span className="bayan-print-reference">{entry.sourceUrl}</span>}
   </div>
+  <SelectionMagnifier data={selectionEngine.loupe}/>
   {selectionEngine.custom&&selectionEngine.range&&selectionEngine.points&&(['anchor','end'] as const).map(which=>selectionEngine.points?.[which]&&<SelectionHandle key={which} point={selectionEngine.points[which]!} start={which==='anchor'?selectionEngine.range!.anchor<=selectionEngine.range!.end:selectionEngine.range!.end<selectionEngine.range!.anchor} label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} onPointerDown={e=>selectionEngine.dragStart(e,which)} onPointerMove={selectionEngine.dragMove} onPointerUp={selectionEngine.dragEnd} onPointerCancel={selectionEngine.dragEnd} onLostPointerCapture={selectionEngine.dragEnd}/>)}
   {selection&&!selectionMenu&&!selectionEngine.selecting&&<div className="qk-selection-banner bayan-selection-banner" onPointerDown={e=>e.preventDefault()}><button onClick={()=>setSelectionMenu(true)}><strong>إظهار الخيارات لنص المحدد</strong><small>معرفة المميزات التي تستطيع استخدامها لنص المحدد .</small></button><button aria-label="إلغاء التحديد" onClick={()=>{selectionEngine.clear();setSelection('');setSelectionMenu(false)}}>×</button></div>}
   {selection&&selectionMenu&&<div className="bayan-selection" onPointerDown={e=>e.preventDefault()} aria-label="خيارات النص المحدد"><div className="bayan-selection-heading"><strong>خيارات النص المحدد</strong><button aria-label="إغلاق خيارات التحديد" onClick={()=>setSelectionMenu(false)}><X size={19}/></button></div>

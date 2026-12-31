@@ -1,3 +1,4 @@
+import {useSelectionLoupe} from '../components/SelectionMagnifier';
 import {useLayoutEffect,useRef,useState,type RefObject,type PointerEvent as ReactPointerEvent} from 'react';
 import {indexReadingText,initialTextWord,type TextRange} from './bayanSelection';
 import {gripOffset,gripTarget,isSelectionTap,SELECTION_HOLD_MS,SELECTION_SLOP,type Point,type HandlePoint,type GripOffset} from './selectionGeometry';
@@ -9,16 +10,18 @@ const supported=()=>typeof CSS!=='undefined'&&!!(CSS as unknown as {highlights?:
 const highlightName='qk-bayan-reading-selection';
 function highlight(r:Range|null){const h=(CSS as unknown as {highlights?:Map<string,unknown>}).highlights;const H=(window as unknown as {Highlight?:new(...ranges:Range[])=>unknown}).Highlight;if(!h||!H)return;if(r)h.set(highlightName,new H(r));else h.delete(highlightName);}
 export function useBayanSelection(article:RefObject<HTMLDivElement|null>,options:{identity:string;layout:string;page:number;enabled:boolean;paged:boolean;onText:(s:string)=>void;onOpen:()=>void}){
+ const loupe=useSelectionLoupe();
  const [custom]=useState(supported),[range,setRangeState]=useState<TextRange|null>(null),[points,setPoints]=useState<Endpoints|null>(null),[selecting,setSelecting]=useState(false);
  const selected=useRef<TextRange|null>(null),index=useRef<Index|null>(null),press=useRef<Press|null>(null),grip=useRef<Grip|null>(null),timer=useRef(0),frame=useRef(0),pending=useRef<TextRange|null>(null),consumedSwipe=useRef(false),suppressClick=useRef(false);
  const opt=useRef(options);opt.current=options;
+ const preview=(offset:number,x:number,y:number,start:boolean)=>{const w=index.current?.wordPreview(offset);if(w)loupe.show({...w,point:{x,y},edge:start?'start':'end'})};
  const clearTimer=()=>{if(timer.current)window.clearTimeout(timer.current);timer.current=0};
  const setRange=(r:TextRange|null)=>{
   const old=selected.current;if((!r&&!old)||(r&&old&&r.anchor===old.anchor&&r.end===old.end))return;
   selected.current=r;setRangeState(r);
   const data=index.current;opt.current.onText(r&&data?data.text.slice(Math.min(r.anchor,r.end),Math.max(r.anchor,r.end)):'');
  };
- const clear=()=>{clearTimer();press.current=null;grip.current=null;pending.current=null;if(frame.current)cancelAnimationFrame(frame.current);frame.current=0;setRange(null);opt.current.onText('');setSelecting(false);window.getSelection()?.removeAllRanges();};
+ const clear=()=>{loupe.hide();clearTimer();press.current=null;grip.current=null;pending.current=null;if(frame.current)cancelAnimationFrame(frame.current);frame.current=0;setRange(null);opt.current.onText('');setSelecting(false);window.getSelection()?.removeAllRanges();};
  const queue=(r:TextRange)=>{pending.current=r;if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;const q=pending.current;pending.current=null;if(q)setRange(q);});};
  const flush=()=>{if(frame.current)cancelAnimationFrame(frame.current);frame.current=0;const q=pending.current;pending.current=null;if(q)setRange(q);};
  const measure=()=>{
@@ -72,10 +75,10 @@ export function useBayanSelection(article:RefObject<HTMLDivElement|null>,options
    if(!p.moved&&Math.hypot(x-p.origin.x,y-p.origin.y)<=SELECTION_SLOP)return;
    p.moved=true;if(!p.activated){clearTimer();if(p.touch||p.selected)return;activate(false);}
    if(!p.activated)return;
-   const n=getAt(x,y),r=selected.current;if(n!==null&&r){const start=initialTextWord(d.text,p.offset);if(start){const anchor=n<start.anchor?start.end:start.anchor;queue({anchor,end:n===anchor?(n<start.anchor?start.anchor:start.end):n});}}
+   const n=getAt(x,y),r=selected.current;if(n!==null&&r){const start=initialTextWord(d.text,p.offset);if(start){const anchor=n<start.anchor?start.end:start.anchor;queue({anchor,end:n===anchor?(n<start.anchor?start.anchor:start.end):n});preview(n,x,y,n<anchor);}}
   };
   const release=(x:number,y:number)=>{
-   const p=press.current;clearTimer();press.current=null;flush();setSelecting(false);
+   const p=press.current;clearTimer();press.current=null;flush();setSelecting(false);loupe.hide();
    if(!p||p.activated||p.moved||!isSelectionTap(p.origin,{x,y},performance.now()-p.started))return;
    if(p.selected&&selected.current){consumedSwipe.current=true;suppressClick.current=true;opt.current.onOpen();}
    else if(selected.current)setRange(null);
@@ -83,7 +86,7 @@ export function useBayanSelection(article:RefObject<HTMLDivElement|null>,options
   const pd=(e:PointerEvent)=>{if(e.pointerType==='touch'||e.button!==0||!e.isPrimary)return;begin(e.pointerId,e.clientX,e.clientY,false)};
   const pm=(e:PointerEvent)=>{if(e.pointerType!=='touch'&&press.current?.id===e.pointerId)move(e.clientX,e.clientY)};
   const pu=(e:PointerEvent)=>{if(e.pointerType!=='touch'&&press.current?.id===e.pointerId)release(e.clientX,e.clientY)};
-  const pc=(e:PointerEvent)=>{if(e.pointerType!=='touch'&&press.current?.id===e.pointerId){clearTimer();press.current=null;flush();setSelecting(false);}};
+  const pc=(e:PointerEvent)=>{if(e.pointerType!=='touch'&&press.current?.id===e.pointerId){clearTimer();press.current=null;flush();setSelecting(false);loupe.hide();}};
   const ts=(e:TouchEvent)=>{if(e.touches.length!==1){clearTimer();press.current=null;setSelecting(false);return;}const t=e.touches[0];begin(t.identifier,t.clientX,t.clientY,true)};
   const tm=(e:TouchEvent)=>{const p=press.current;if(e.touches.length!==1||!p?.touch)return;const t=e.touches[0];if(t.identifier!==p.id)return;if(p.activated&&e.cancelable)e.preventDefault();move(t.clientX,t.clientY)};
   const te=(e:TouchEvent)=>{const p=press.current;if(!p?.touch)return;const t=Array.from(e.changedTouches).find(t=>t.identifier===p.id);if(t)release(t.clientX,t.clientY)};
@@ -102,8 +105,8 @@ export function useBayanSelection(article:RefObject<HTMLDivElement|null>,options
  };
  const dragMove=(e:ReactPointerEvent<HTMLButtonElement>)=>{
   const g=grip.current,r=selected.current,d=index.current;if(!g||!r||!d||g.id!==e.pointerId)return;e.preventDefault();e.stopPropagation();const p=gripTarget(g.offset,{x:e.clientX,y:e.clientY});const n=d.at(p.x,p.y);if(n===null)return;
-  const other=g.which==='anchor'?r.end:r.anchor;if(n===other)return;queue({...r,[g.which]:n});
+  const other=g.which==='anchor'?r.end:r.anchor;if(n===other)return;queue({...r,[g.which]:n});preview(n,e.clientX,e.clientY,n<other);
  };
- const dragEnd=(e:ReactPointerEvent<HTMLButtonElement>)=>{if(grip.current?.id!==e.pointerId)return;e.stopPropagation();flush();grip.current=null;setSelecting(false)};
- return {custom,range,points,selecting,clear,dragStart,dragMove,dragEnd,consumedSwipe};
+ const dragEnd=(e:ReactPointerEvent<HTMLButtonElement>)=>{if(grip.current?.id!==e.pointerId)return;e.stopPropagation();flush();grip.current=null;setSelecting(false);loupe.hide()};
+ return {custom,range,points,selecting,loupe:loupe.data,clear,dragStart,dragMove,dragEnd,consumedSwipe};
 }

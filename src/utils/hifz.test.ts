@@ -22,3 +22,22 @@ test('recognition never substitutes a secondary hypothesis that fits the Quran',
  assert.equal(confirmedRecitation([result],true),'صوت آخر');
  assert.equal(spokenPrefix(verses[0].text,confirmedRecitation([result],true)),0);
 });
+
+import {createRecitationGate} from './hifz';
+const finalSpeech=(transcript:string,confidence=.94)=>({isFinal:true,0:{transcript,confidence}});
+test('silence, late results and repeated cumulative events never advance again',()=>{
+ const gate=createRecitationGate(1000);
+ assert.equal(gate.result([finalSpeech('قل')],0,100).changed,false);
+ gate.speechStart();assert.equal(gate.result([finalSpeech('قل'),finalSpeech('هو')],1,200).transcript,'هو');
+ gate.speechEnd(220);
+ assert.equal(gate.result([finalSpeech('قل'),finalSpeech('هو')],1,230).changed,false);
+ assert.equal(gate.result([finalSpeech('قل'),finalSpeech('هو'),finalSpeech('الله')],2,2000).changed,false);
+});
+test('separate confirmed phrases accumulate once and uncertain words stop the session',()=>{
+ const gate=createRecitationGate(1000);
+ gate.speechStart();assert.equal(gate.result([finalSpeech('قل هو')],0,20).transcript,'قل هو');
+ gate.speechEnd(30);assert.equal(gate.result([finalSpeech('قل هو'),finalSpeech('الله')],1,100).transcript,'قل هو الله');
+ assert.equal(gate.result([finalSpeech('قل هو'),finalSpeech('الله'),finalSpeech('احد')],2,200).changed,false);
+ gate.speechStart();const r=gate.result([finalSpeech('قل هو'),finalSpeech('الله'),finalSpeech('احد'),finalSpeech('احد',.12)],3,300);
+ assert.equal(r.uncertain,true);assert.equal(r.changed,false);
+});

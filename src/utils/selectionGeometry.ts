@@ -2,8 +2,8 @@
  * In Arabic fonts line boxes often overlap; choose the nearest glyph band,
  * then the nearest word on that line, rather than arbitrary finger offsets. */
 export type Point={x:number;y:number};
-export type WordBox={index:number;left:number;right:number;top:number;bottom:number};
-export type HandlePoint=Point&{lineY:number};
+export type WordBox={index:number;left:number;right:number;top:number;bottom:number;fontSize?:number};
+export type HandlePoint=Point&{lineY:number;textSize?:number};
 export type GripOffset={x:number;y:number};
 export const SELECTION_HOLD_MS=420;
 export const SELECTION_SLOP=9;
@@ -34,7 +34,7 @@ export function nearestWord(boxes:readonly WordBox[],x:number,y:number,preferred
 }
 export function wordEndpoint(boxes:readonly WordBox[],index:number,start:boolean):HandlePoint|null{
  const parts=boxes.filter(b=>b.index===index);if(!parts.length)return null;
- const b=start?parts[0]:parts[parts.length-1];return {x:start?b.right:b.left,y:b.bottom,lineY:(b.top+b.bottom)/2};
+ const b=start?parts[0]:parts[parts.length-1];return {x:start?b.right:b.left,y:b.bottom,lineY:(b.top+b.bottom)/2,textSize:b.fontSize??b.bottom-b.top};
 }
 export function gripOffset(point:HandlePoint,client:Point):GripOffset{return {x:point.x-client.x,y:point.lineY-client.y}}
 export function gripTarget(offset:GripOffset,client:Point):Point{return {x:offset.x+client.x,y:offset.y+client.y}}
@@ -61,7 +61,7 @@ export function readWordBoxes(root:HTMLElement):WordBox[]{
   word.style.setProperty('--qk-word-glyph-bottom',(ratios.bottom*100).toFixed(2)+'%');
   // Inline element rects are one rectangle per actual wrapped fragment,
   // even when nested tajweed runs split a single word.
-  for(const rect of Array.from(word.getClientRects()))if(rect.width>.5&&rect.height>.5)result.push(glyphBand(rect,index,ratios));
+  for(const rect of Array.from(word.getClientRects()))if(rect.width>.5&&rect.height>.5)result.push({...glyphBand(rect,index,ratios),fontSize:Math.min(parseFloat(style.fontSize)||rect.height,Math.max(5,rect.height*(ratios.bottom-ratios.top)))});
  }
  return result;
 }
