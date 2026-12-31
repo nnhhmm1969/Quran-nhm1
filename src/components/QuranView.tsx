@@ -1,3 +1,5 @@
+import {SelectionHandle} from './SelectionHandle';
+import {readWordBoxes,nearestQuranWord,wordEndpoint,gripOffset,gripTarget,isSelectionTap,SELECTION_HOLD_MS,SELECTION_SLOP,type WordBox,type HandlePoint,type GripOffset} from '../utils/selectionGeometry';
 import {selectionPageEdges} from '../utils/selectionPage';
 import {exportAyahAudio,officialAudioFile} from '../utils/audioExport';
 import {downloadBlob} from '../utils/bayanPersonal';
@@ -302,17 +304,28 @@ export function QuranView({
   },[pageMode,autoFit,availableHeight,bookWidth,firstPage,twoPages,settings.showTajweed,settings.typography,settings.quranWeight]);
   useLayoutEffect(()=>{
     const el=readingRef.current;
-    if(!el||settings.pageTurnAnimation===false||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(!el||selectionRef.current||settings.pageTurnAnimation===false||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     el.getAnimations().forEach(a=>a.cancel());
     el.animate([{transform:'perspective(1100px) rotateY('+(-turnDirection.current*24)+'deg)',opacity:.72,filter:'drop-shadow(5px 1px 8px #0003)'},{transform:'perspective(1100px) rotateY(0deg)',opacity:1,filter:'none'}],{duration:210,easing:'cubic-bezier(.2,.7,.25,1)'});
   },[firstPage,settings.pageTurnAnimation]);
 
   const touchMoveRef=useRef<(e:TouchEvent)=>void>(()=>{});
-  const [handlePoints,setHandlePoints]=useState<{anchor:{x:number;y:number}|null;end:{x:number;y:number}|null}|null>(null);
+  const [handlePoints,setHandlePoints]=useState<{anchor:HandlePoint|null;end:HandlePoint|null}|null>(null);
+  const wordBoxes=useRef<WordBox[]>([]);const [selecting,setSelecting]=useState(false);const moveFrame=useRef(0);const pendingRange=useRef<{anchor:number;end:number}|null>(null);
   const swipeRef=useRef<{x:number;y:number;time:number}|null>(null);
-  const handleDrag=useRef<'anchor'|'end'|null>(null);
+  const handleDrag=useRef<{which:'anchor'|'end';id:number;offset:GripOffset}|null>(null);
 
-  const setRange=(r:{anchor:number;end:number}|null)=>{selectionRef.current=r;setSelection(r);};
+  const setRange=(r:{anchor:number;end:number}|null)=>{
+    if(!r){if(moveFrame.current)cancelAnimationFrame(moveFrame.current);moveFrame.current=0;pendingRange.current=null;setSelecting(false);}
+    const old=selectionRef.current;if((!r&&!old)||(r&&old&&r.anchor===old.anchor&&r.end===old.end))return;
+    selectionRef.current=r;setSelection(r);
+  };
+  const queueRange=(r:{anchor:number;end:number})=>{
+    pendingRange.current=r;if(moveFrame.current)return;
+    moveFrame.current=requestAnimationFrame(()=>{moveFrame.current=0;const next=pendingRange.current;pendingRange.current=null;if(next)setRange(next);});
+  };
+  const finishRangeMove=()=>{if(moveFrame.current)cancelAnimationFrame(moveFrame.current);moveFrame.current=0;const next=pendingRange.current;pendingRange.current=null;if(next)setRange(next);};
+  const refreshWordBoxes=()=>{wordBoxes.current=readingRef.current?readWordBoxes(readingRef.current):[];};
 
   // Close the single topmost reading layer. Parent modals have priority.
   const readingBack=()=>{
@@ -427,27 +440,30 @@ export function QuranView({
     };
   }, [contextMenu, bayanPdfCount, bayanItems]);
 
+  // Geometry changes only on a page/layout/scroll change; dragging only
+  // updates the two endpoints, never re-measures every word for each move.
+  const measureHandlePoints=()=>{
+    const r=selectionRef.current,boxes=wordBoxes.current;if(!r||!boxes.length){setHandlePoints(null);return;}
+    const visible=boxes.map(w=>w.index),edges=selectionPageEdges(r,Math.min(...visible),Math.max(...visible));
+    const point=(i:number|null,start:boolean)=>i===null?null:wordEndpoint(boxes,i,start);
+    setHandlePoints({anchor:point(edges.anchor,r.anchor<=r.end),end:point(edges.end,r.end<r.anchor)});
+  };
   useLayoutEffect(()=>{
-    if(!selection){setHandlePoints(null);return;}
-    const measure=()=>{
-      const point=(n:number,isStart:boolean)=>{
-        const word=readingRef.current?.querySelector<HTMLElement>('[data-quran-word="'+n+'"]');
-        if(!word)return null;
-        const range=document.createRange();range.selectNodeContents(word);
-        const rects=range.getClientRects();
-        if(!rects?.length)return null;
-        const rect=isStart?rects[0]:rects[rects.length-1];
-        return {x:isStart?rect.right:rect.left,y:rect.bottom};
-      };
-      const visible=Array.from(readingRef.current?.querySelectorAll<HTMLElement>('[data-quran-word]')??[]).map(w=>Number(w.dataset.quranWord));
-      if(!visible.length){setHandlePoints(null);return;}
-      const edges=selectionPageEdges(selection,Math.min(...visible),Math.max(...visible));
-      setHandlePoints({anchor:edges.anchor===null?null:point(edges.anchor,selection.anchor<=selection.end),end:edges.end===null?null:point(edges.end,selection.end<selection.anchor)});
-    };
-    measure();const frame=requestAnimationFrame(measure);const settled=window.setTimeout(measure,240);
-    window.addEventListener('scroll',measure,true);window.addEventListener('resize',measure);
-    return()=>{cancelAnimationFrame(frame);clearTimeout(settled);window.removeEventListener('scroll',measure,true);window.removeEventListener('resize',measure);};
-  },[selection,size,bookWidth,availableHeight,leafScale,firstPage,pageMode,twoPages]);
+    if(!selection){setHandlePoints(null);wordBoxes.current=[];return;}
+    if(!wordBoxes.current.length)refreshWordBoxes();
+    measureHandlePoints();
+  },[selection]);
+  useLayoutEffect(()=>{
+    if(!selectionRef.current)return;
+    let frame=0;
+    const measure=()=>{frame=0;refreshWordBoxes();measureHandlePoints();};
+    const schedule=()=>{if(!frame)frame=requestAnimationFrame(measure);};
+    measure();const settled=window.setTimeout(measure,260);
+    const observer=new ResizeObserver(schedule);if(readingRef.current)observer.observe(readingRef.current);
+    window.addEventListener('scroll',schedule,true);window.addEventListener('resize',schedule);
+    return()=>{cancelAnimationFrame(frame);clearTimeout(settled);observer.disconnect();window.removeEventListener('scroll',schedule,true);window.removeEventListener('resize',schedule);};
+  },[!!selection,size,bookWidth,availableHeight,leafScale,firstPage,pageMode,twoPages,settings.showTajweed,settings.typography]);
+  useEffect(()=>()=>{cancelAnimationFrame(moveFrame.current);},[]);
   // Reset intro offset default when surah changes
   useEffect(() => {
     setIntroOffsetSec(0);
@@ -792,9 +808,9 @@ export function QuranView({
   };
 
   const wordAt=(x:number,y:number)=>{
-    const hit=document.elementsFromPoint(x,y).map(el=>el.closest<HTMLElement>('[data-quran-word]')).find(el=>el&&readingRef.current?.contains(el));
-    if(!hit||!readingRef.current?.contains(hit))return null;
-    const n=Number(hit.dataset.quranWord);return Number.isInteger(n)?n:null;
+    const root=readingRef.current;if(!root)return null;
+    if(!wordBoxes.current.length)refreshWordBoxes();
+    return nearestQuranWord(root,wordBoxes.current,x,y);
   };
   const targetForSelection=(r:{anchor:number;end:number}):AyahMenuTarget|null=>{
     const start=Math.min(r.anchor,r.end),end=Math.max(r.anchor,r.end);
@@ -815,7 +831,7 @@ export function QuranView({
     if(first===undefined||first<0)return;
     const last=wordIndex===undefined?selectableWords.reduce((last,w,i)=>w.verse.id===verse.id?i:last,first):first;
     if(selectionTimerRef.current!==null){clearTimeout(selectionTimerRef.current);selectionTimerRef.current=null;}
-    press.activated=true;swipeRef.current=null;setContextMenu(null);
+    press.activated=true;swipeRef.current=null;setContextMenu(null);setSelecting(true);refreshWordBoxes();
     flushSync(()=>setRange({anchor:first,end:Math.max(first,last)}));
     if(feedback&&press.touch&&typeof navigator.vibrate==='function'){
       try{navigator.vibrate(18);}catch{/* Haptics are optional on this device. */}
@@ -829,43 +845,45 @@ export function QuranView({
 
     pressOriginRef.current={x,y};
     pressRef.current={target,started:performance.now(),moved:false,pointerId,touch,selectedTap};
-    if(!selectedTap)selectionTimerRef.current=window.setTimeout(()=>activateSelection(true),420);
+    if(!selectedTap)selectionTimerRef.current=window.setTimeout(()=>activateSelection(true),SELECTION_HOLD_MS);
   };
   const startLongPress=(e:React.PointerEvent,verse:QuranVerse,wordIndex?:number,wordText?:string)=>{
     if(e.pointerType==='touch'||!e.isPrimary||e.button!==0)return;
     e.stopPropagation();
+    if(wordIndex!==undefined){refreshWordBoxes();const i=wordAt(e.clientX,e.clientY),w=i===null?null:selectableWords[i];if(w){verse=w.verse;wordIndex=w.wordIndex;wordText=w.wordText;}}
     beginPress({verse,wordIndex,wordText,x:e.clientX,y:e.clientY},e.clientX,e.clientY,e.pointerId,false);
     try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}
   };
   const movePress=(x:number,y:number)=>{
     const press=pressRef.current,origin=pressOriginRef.current;if(!press||!origin)return;
-    if(!press.moved&&Math.hypot(x-origin.x,y-origin.y)<=8)return;
-    if(!press.activated){if(!press.touch&&!press.selectedTap)activateSelection(false);else{cancelLongPress();return;}}
+    if(!press.moved&&Math.hypot(x-origin.x,y-origin.y)<=SELECTION_SLOP)return;
+    if(!press.activated){press.moved=true;if(!press.touch&&!press.selectedTap)activateSelection(false);else{cancelLongPress();return;}}
     press.moved=true;
     if(press.selectedTap)return;
-    const end=wordAt(x,y),range=selectionRef.current;if(end!==null&&range)setRange({...range,end});
+    const end=wordAt(x,y),range=selectionRef.current;if(end!==null&&range)queueRange({...range,end});
   };
   const handlePointerMoveCheck=(e:React.PointerEvent)=>{
     if(e.pointerType==='touch'||pressRef.current?.pointerId!==e.pointerId)return;
     e.stopPropagation();movePress(e.clientX,e.clientY);
   };
-  const finishSelectionPress=()=>{
-    const press=pressRef.current;
-    cancelLongPress();
-    // Selection actions open only from the explicit button.
-    if(press&&!press.moved&&!selectionRef.current&&press.target.wordIndex!==undefined){const p={surah:press.target.verse.surah,ayah:press.target.verse.ayah,wordIndex:press.target.wordIndex};setSavedWord(p);saveLocalJson('qk_resume_word',p);saveLocalJson('qk_position_v1',{surah:p.surah,ayah:p.ayah});}
-    // A quick touch on unselected text does not open a menu or vibrate.
-    // Selection begins only after the one-second hold.
+  const finishSelectionPress=(x?:number,y?:number)=>{
+    const press=pressRef.current,origin=pressOriginRef.current;
+    finishRangeMove();cancelLongPress();setSelecting(false);
+    if(!press||press.activated||press.moved||!origin)return;
+    if(!isSelectionTap(origin,{x:x??origin.x,y:y??origin.y},performance.now()-press.started))return;
+    if(press.selectedTap&&selectionRef.current){openSelected();return;}
+    if(selectionRef.current){setRange(null);setContextMenu(null);return;}
+    if(press.target.wordIndex!==undefined){const p={surah:press.target.verse.surah,ayah:press.target.verse.ayah,wordIndex:press.target.wordIndex};setSavedWord(p);saveLocalJson('qk_resume_word',p);saveLocalJson('qk_position_v1',{surah:p.surah,ayah:p.ayah});}
   };
   const finishPress=(e:React.PointerEvent)=>{
     if(e.pointerType==='touch')return;
-    e.stopPropagation();finishSelectionPress();
+    e.stopPropagation();finishSelectionPress(e.clientX,e.clientY);
   };
-  const cancelPointerPress=(e:React.PointerEvent)=>{if(e.pointerType!=='touch')cancelLongPress();};
+  const cancelPointerPress=(e:React.PointerEvent)=>{if(e.pointerType!=='touch'){cancelLongPress();finishRangeMove();setSelecting(false);}};
   const beginTouchPress=(e:React.TouchEvent)=>{
     if(e.touches.length!==1)return;
     const t=e.touches[0],el=e.target instanceof Element?e.target.closest<HTMLElement>('[data-quran-word]'):null;
-    const item=el?selectableWords[Number(el.dataset.quranWord)]:undefined;
+    if(el)refreshWordBoxes();const nearest=el?wordAt(t.clientX,t.clientY):null;const item=el?selectableWords[nearest??Number(el.dataset.quranWord)]:undefined;
     const verse=item?.verse??pageGroups.flatMap(g=>g.items).find(v=>v.id===(e.target instanceof Element?e.target.closest<HTMLElement>('[data-quran-verse]')?.dataset.quranVerse:undefined));
     if(!verse)return;
     beginPress({verse,wordIndex:item?.wordIndex,wordText:item?.wordText,x:t.clientX,y:t.clientY},t.clientX,t.clientY,t.identifier,true);
@@ -881,11 +899,21 @@ export function QuranView({
     movePress(t.clientX,t.clientY);
   };
   const dragHandle=(e:React.PointerEvent<HTMLButtonElement>,which:'anchor'|'end')=>{
-    e.stopPropagation();handleDrag.current=which;e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();e.stopPropagation();const point=handlePoints?.[which];if(!point)return;
+    refreshWordBoxes();
+    handleDrag.current={which,id:e.pointerId,offset:gripOffset(point,{x:e.clientX,y:e.clientY})};
+    setSelecting(true);swipeRef.current=null;
+    try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}
   };
   const moveHandle=(e:React.PointerEvent<HTMLButtonElement>)=>{
-    if(!handleDrag.current||!selectionRef.current)return;
-    const n=wordAt(e.clientX,e.clientY-18)??wordAt(e.clientX,e.clientY-9)??wordAt(e.clientX,e.clientY-28)??wordAt(e.clientX,e.clientY);if(n!==null&&n!==selectionRef.current[handleDrag.current]){setRange({...selectionRef.current,[handleDrag.current]:n});}
+    const drag=handleDrag.current,range=selectionRef.current;if(!drag||!range||drag.id!==e.pointerId)return;
+    e.preventDefault();e.stopPropagation();
+    const p=gripTarget(drag.offset,{x:e.clientX,y:e.clientY});const n=wordAt(p.x,p.y);
+    if(n!==null)queueRange({...range,[drag.which]:n});
+  };
+  const endHandle=(e:React.PointerEvent<HTMLButtonElement>)=>{
+    if(handleDrag.current?.id!==e.pointerId)return;
+    e.stopPropagation();finishRangeMove();handleDrag.current=null;setSelecting(false);
   };
   const buildLocationFromTarget = (
     target: AyahMenuTarget,
@@ -1019,8 +1047,8 @@ export function QuranView({
         <button type="button" className="noon-glass" aria-label={fullPage?'خروج من ملء الشاشة أو رجوع':'رجوع'} onClick={()=>{if(pageMode){saveLocalJson('qk_mushaf_ribbon',selectedPage);}if(!requestAppBack())onExit();}}><ArrowRight size={18}/></button>
         <div className="flex-1"/>
         <button type="button" className="noon-glass" aria-label="خيارات القراءة" aria-expanded={readerOptions} onClick={()=>setReaderOptions(v=>!v)}><MoreVertical size={21}/></button>
+        {selection&&!selecting&&<div className="qk-selection-banner qk-quran-selection-banner" role="region" aria-label="تحديد النص"><button type="button" onClick={openSelected}><strong>إظهار الخيارات لنص المحدد</strong><small>معرفة المميزات التي تستطيع استخدامها لنص المحدد .</small></button><button type="button" aria-label="إلغاء التحديد" onClick={()=>{setRange(null);setContextMenu(null)}}>×</button></div>}
       </div>
-      {selection&&<div className="qk-selection-banner" role="region" aria-label="تحديد النص"><button type="button" onClick={openSelected}><strong>إظهار الخيارات لنص المحدد</strong><small>معرفة المميزات التي تستطيع استخدامها لنص المحدد .</small></button><button type="button" aria-label="إلغاء التحديد" onClick={()=>{setRange(null);setContextMenu(null)}}>×</button></div>}
       {readerOptions&&<div className="noon-reader-dropdown" role="dialog" aria-label="خيارات القراءة">
         <button className="noon-reader-option" onClick={()=>{setTwoPages(!twoPages);setReaderOptions(false);}}><BookOpen size={16}/><span>{twoPages?'عرض صفحة واحدة':'عرض صفحتين'}</span></button>
         <button className="noon-reader-option" onClick={()=>{setIndexOpen(true);setReaderOptions(false);}}><List size={16}/><span>الفهرس والسور والأجزاء</span></button>
@@ -1055,7 +1083,7 @@ export function QuranView({
                   : settings.fontColor,
             } as React.CSSProperties}
           >
-            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>{e.preventDefault();if(pressRef.current?.touch)activateSelection(false);}} onTouchStart={e=>{beginTouchPress(e);if(e.touches.length===1){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();const a=e.touches[0],b=e.touches[1];pinch.current={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size,next:size};setPinchStart(true);}}} onTouchMove={e=>{const start=swipeRef.current;if(start&&e.touches.length===1&&!pinchStart&&settings.pageTurnAnimation!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const a=e.touches[0],dx=a.clientX-start.x,dy=a.clientY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.6){e.currentTarget.style.transform='perspective(1200px) rotateY('+Math.max(-14,Math.min(14,dx/9))+'deg)';e.currentTarget.style.filter='drop-shadow(4px 2px 7px #0003)';}}if(pinch.current&&e.touches.length===2){const a=e.touches[0],b=e.touches[1],p=pinch.current;p.next=boundedReadingSize(p.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/Math.max(1,p.distance),pageMode);}}} onTouchEnd={e=>{e.currentTarget.style.transform='';e.currentTarget.style.filter='';if(pinch.current){if(e.touches.length<2){const p=pinch.current;pinch.current=null;setPinchStart(false);if(p.next!==p.size)changeSize(p.next);}return;}if(pressRef.current?.touch&&Array.from(e.changedTouches).some(t=>t.identifier===pressRef.current?.pointerId))finishSelectionPress();const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(false);pinch.current=null;}} onTouchCancel={e=>{e.currentTarget.style.transform="";e.currentTarget.style.filter="";cancelLongPress();swipeRef.current=null;setPinchStart(false);pinch.current=null;}}>
+            <div ref={readingRef} dir="rtl" className={(pageMode ? "noon-page-spread" : twoPages?"noon-digital-spread":"noon-reader-text")+" noon-selectable"} onContextMenu={e=>{e.preventDefault();if(pressRef.current?.touch)activateSelection(false);}} onTouchStart={e=>{beginTouchPress(e);if(e.touches.length===1){const a=e.touches[0];swipeRef.current={x:a.clientX,y:a.clientY,time:performance.now()};}else{swipeRef.current=null;}if(e.touches.length===2){cancelLongPress();setSelecting(false);const a=e.touches[0],b=e.touches[1];pinch.current={distance:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),size,next:size};setPinchStart(true);}}} onTouchMove={e=>{const start=swipeRef.current;if(start&&e.touches.length===1&&!pressRef.current?.activated&&!handleDrag.current&&!pinchStart&&settings.pageTurnAnimation!==false&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const a=e.touches[0],dx=a.clientX-start.x,dy=a.clientY-start.y;if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.6){e.currentTarget.style.transform='perspective(1200px) rotateY('+Math.max(-14,Math.min(14,dx/9))+'deg)';e.currentTarget.style.filter='drop-shadow(4px 2px 7px #0003)';}}if(pinch.current&&e.touches.length===2){const a=e.touches[0],b=e.touches[1],p=pinch.current;p.next=boundedReadingSize(p.size*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/Math.max(1,p.distance),pageMode);}}} onTouchEnd={e=>{e.currentTarget.style.transform='';e.currentTarget.style.filter='';if(pinch.current){if(e.touches.length<2){const p=pinch.current;pinch.current=null;setPinchStart(false);if(p.next!==p.size)changeSize(p.next);}return;}if(pressRef.current?.touch&&Array.from(e.changedTouches).some(t=>t.identifier===pressRef.current?.pointerId)){const t=Array.from(e.changedTouches).find(t=>t.identifier===pressRef.current?.pointerId);finishSelectionPress(t?.clientX,t?.clientY);}const start=swipeRef.current;swipeRef.current=null;if((!pageMode||bookZoom<=1)&&start&&!pinchStart&&e.changedTouches.length===1){const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(performance.now()-start.time<850&&Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){cancelLongPress();changePage(firstPage+(dx>0?shownPages.length:-shownPages.length));window.scrollTo({top:0});}}setPinchStart(false);pinch.current=null;}} onTouchCancel={e=>{e.currentTarget.style.transform="";e.currentTarget.style.filter="";finishRangeMove();setSelecting(false);cancelLongPress();swipeRef.current=null;setPinchStart(false);pinch.current=null;}}>
             {pageGroups.map(group=>{const rendered=group.items.map((verse) => {
               const annotation=noteHighlight(notesForVerse.get(verse.id)??[]);
               const isReviewed = markers.review.includes(verse.id);
@@ -1141,7 +1169,7 @@ export function QuranView({
       </div>
 
       {exportTarget&&<div className="qk-dialog-overlay fixed inset-0 z-[90] bg-black/50 grid place-items-center p-3"><div className="qk-dialog-card bg-white dark:bg-[#142629] rounded-2xl p-4 w-full max-w-md space-y-3" dir="rtl"><div className="flex justify-between"><strong>تنزيل صوت الآيات كاملة</strong><button disabled={exportBusy} onClick={()=>setExportTarget(null)} aria-label="إغلاق">×</button></div><p className="text-sm">من {getSurahMeta(exportTarget.surah)?.name}، الآية {toArabicDigits(exportTarget.ayah)} إلى {getSurahMeta(exportTarget.endSurah)?.name}، الآية {toArabicDigits(exportTarget.endAyah)} · إسلام صبحي</p><label>صيغة الملف <select value={exportFormat} disabled={exportBusy} onChange={e=>{setExportFormat(e.target.value as 'mp3'|'wav');setExportFiles([])}}><option value="mp3">MP3</option><option value="wav">WAV</option></select></label><button className="noon-action w-full" disabled={exportBusy} onClick={()=>void prepareExport()}>{exportBusy?'جارٍ تجهيز الملف…':'تجهيز التنزيل'}</button>{exportError&&<p role="alert">{exportError}</p>}{exportFiles.map(f=><button key={f.name} className="noon-action w-full" onClick={()=>downloadBlob(f.blob,f.name)}>حفظ على الجهاز · {f.name}</button>)}</div></div>}
-      {selection&&handlePoints&&(['anchor','end'] as const).map(which=>handlePoints[which]&&<button key={which} type="button" aria-label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} className="noon-text-handle" data-edge={(which==='anchor'?selection.anchor<=selection.end:selection.end<selection.anchor)?'start':'end'} style={{left:handlePoints[which]!.x,top:handlePoints[which]!.y}} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={()=>{handleDrag.current=null;}} onPointerCancel={()=>{handleDrag.current=null;}}><span className="qk-crowned-handle" aria-hidden="true"><svg viewBox="0 0 16 10"><path d="M1 2 4.5 5 8 1 11.5 5 15 2 13 9H3Z" fill="currentColor" stroke="#582d00" strokeWidth=".7"/></svg><b>ن</b></span></button>)}
+      {selection&&handlePoints&&(['anchor','end'] as const).map(which=>handlePoints[which]&&<SelectionHandle key={which} point={handlePoints[which]!} start={which==='anchor'?selection.anchor<=selection.end:selection.end<selection.anchor} label={which==='anchor'?'اسحب بداية التحديد':'اسحب نهاية التحديد'} onPointerDown={e=>dragHandle(e,which)} onPointerMove={moveHandle} onPointerUp={endHandle} onPointerCancel={endHandle} onLostPointerCapture={endHandle}/>)}
       {pinchStart&&<div role="status" className="fixed top-4 left-1/2 -translate-x-1/2 z-40 rounded-full bg-[#135D66] text-white px-4 py-2">{pageMode?toArabicDigits(Math.round(bookZoom*100))+"٪":toArabicDigits(size)+" بكسل"}</div>}
       <nav aria-label="التنقل في القراءة" className="noon-reader-nav">
         <button type="button" disabled={firstPage===1} onClick={()=>{changePage(firstPage-shownPages.length);window.scrollTo({top:0});}}>السابق</button>

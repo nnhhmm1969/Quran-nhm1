@@ -800,3 +800,28 @@ html,body,#root{max-width:100%;overflow-x:clip}
 .qk-app input[type=search]:not(.qka-search input):not(.bayan-search-field input){padding-inline:42px 12px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='25' viewBox='0 0 24 24' fill='none' stroke='%232979a6' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='7.5'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
 .qka-search,.bayan-search-field{min-height:66px!important;width:100%}
 .noon-selectable .qk-word-note-written{background:linear-gradient(transparent 33%,#91bb81aa 33% 68%,transparent 68%)}
+
+/* Selection controls never change reading geometry. The same space exists
+   before/after selection. The visible stem, grip and actual word band agree. */
+.noon-reader-shell .noon-reader-toolbar{min-height:52px;position:relative}
+.noon-reader-shell.noon-full-page .noon-reader-toolbar{position:fixed;min-height:52px}
+.noon-reader-toolbar .qk-quran-selection-banner{position:absolute;inset-inline:45px;top:0;width:auto;max-width:340px;height:52px;margin:0 auto;padding:2px;gap:3px;pointer-events:auto;box-sizing:border-box}
+.noon-reader-toolbar .qk-quran-selection-banner>button:first-child{height:46px;width:auto;min-width:0;padding:2px 3px;border-radius:9px;flex:1;display:flex;flex-direction:column;justify-content:center}
+.noon-reader-toolbar .qk-quran-selection-banner>button:last-child{height:41px;width:30px;min-width:30px;border-radius:9px;flex:none}
+.noon-reader-toolbar .qk-quran-selection-banner strong{font-size:13px;line-height:1.2}
+.noon-reader-toolbar .qk-quran-selection-banner small{font-size:10.5px;line-height:1.2;max-width:245px}
+.qk-precise-handle{width:36px;height:31px;min-width:0;min-height:0;z-index:41;--handle-x:50%;transform:translateX(-50%);padding:0;touch-action:none;-webkit-user-select:none;user-select:none}
+.qk-precise-handle[data-edge=start]{--handle-x:35%;transform:translateX(-35%)}
+.qk-precise-handle[data-edge=end]{--handle-x:65%;transform:translateX(-65%)}
+.qk-precise-handle::before{height:7px;width:2px;top:-2px}
+.qk-precise-handle .qk-crowned-handle{top:3px}
+.qk-precise-handle .qk-crowned-handle svg{width:10px;height:7px}
+.qk-precise-handle .qk-crowned-handle b{font-size:clamp(12px,calc(var(--qk-handle-size,20px)*.76),20px);color:#922c60}
+.noon-selectable .noon-selected-word{background:linear-gradient(transparent var(--qk-word-glyph-top,33%),color-mix(in srgb,var(--qk-selection-highlight,#8ecad1) 52%,#197cc7) var(--qk-word-glyph-top,33%) var(--qk-word-glyph-bottom,68%),transparent var(--qk-word-glyph-bottom,68%))!important;outline:0!important;box-shadow:none!important}
+@media print{.qk-selection-banner,.qk-precise-handle{display:none!important}}
+/* Bayan's DOM Range remains intact across column turns. Native caret offsets
+   are the source of truth; only the visible handles are branded. */
+.qk-bayan-selectable,.qk-bayan-selectable *{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none}
+.qk-bayan-selectable::highlight(qk-bayan-reading-selection),.qk-bayan-selectable *::highlight(qk-bayan-reading-selection){background:#58ade0b8;color:inherit}
+.bayan-reader .qk-precise-handle{z-index:84}
+.bayan-reader .bayan-selection-banner{z-index:83;margin:0;width:min(340px,calc(100vw - 26px));top:calc(var(--qk-safe-top,0px) + 55px)}
