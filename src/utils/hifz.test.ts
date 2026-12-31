@@ -41,3 +41,5 @@ test('separate confirmed phrases accumulate once and uncertain words stop the se
  gate.speechStart();const r=gate.result([finalSpeech('قل هو'),finalSpeech('الله'),finalSpeech('احد'),finalSpeech('احد',.12)],3,300);
  assert.equal(r.uncertain,true);assert.equal(r.changed,false);
 });
+
+test('reports a repeated extra word but does not mark a legitimate repeated word',()=>{assert.equal(compareRecitation('قل هو الله احد','قل هو هو الله احد').filter(x=>x.repeated).length,1);assert.equal(compareRecitation('هو هو','هو هو').filter(x=>x.repeated).length,0)});

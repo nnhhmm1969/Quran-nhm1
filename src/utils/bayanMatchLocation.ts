@@ -12,7 +12,7 @@ function tokens(text:string):Token[]{
  }
  flush();return out;
 }
-export function locateBayanMatch(text:string,query:string,letter=false,reference?:string,preferReference=false):BayanMatchLocation|undefined{
+function locate(text:string,query:string,letter=false,reference?:string,preferReference=false):BayanMatchLocation|undefined{
  const hay=tokens(text),q=scopeWords(query);
  if(preferReference&&reference){const ref=locateBayanMatch(text,reference);if(ref?.kind==='full')return {...ref,kind:'reference'};}
  if(!q.length){const i=text.indexOf(query);return query&&i>=0?{start:i,end:i+query.length,words:1,kind:'exact'}:undefined;}
@@ -32,4 +32,13 @@ export function locateBayanMatch(text:string,query:string,letter=false,reference
 export function bayanTextRange(el:HTMLElement,start:number,end:number):Range|undefined{
  if(end<=start)return;const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let offset=0,node:Node|null,first=false;const range=document.createRange();
  while((node=walker.nextNode())){const n=node.textContent?.length??0;if(!first&&start<offset+n){range.setStart(node,Math.max(0,start-offset));first=true;}if(first&&end<=offset+n){range.setEnd(node,Math.max(0,end-offset));return range;}offset+=n;}
+}
+
+// Try the ordinary Arabic spelling of Uthmani superscript alef only for matching.
+// All returned offsets still refer to the untouched source text.
+export function locateBayanMatch(text:string,query:string,letter=false,reference?:string,preferReference=false):BayanMatchLocation|undefined{
+ const direct=locate(text,query,letter,reference,preferReference);
+ if(direct?.kind==='full'||direct?.kind==='reference'||!query.includes('ٰ'))return direct;
+ const alternate=locate(text,query.replace(/ـ?ٰ/gu,'ا'),letter,reference,preferReference);
+ return alternate&&(alternate.kind==='full'||alternate.words>(direct?.words??0))?alternate:direct;
 }

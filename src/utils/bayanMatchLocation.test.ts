@@ -16,3 +16,9 @@ test('longest consecutive partial match takes precedence over an isolated word',
 test('a named reference is located without treating it as an exact verse',()=>{
  const s='في هذا البيان ذكر سورة الفاتحة';const m=locateBayanMatch(s,'اياك نعبد واياك نستعين',false,'سورة الفاتحة',true)!;assert.equal(m.kind,'reference');assert.equal(s.slice(m.start,m.end),'سورة الفاتحة');
 });
+
+test('alternate Uthmani spelling returns the exact source offsets',()=>{
+ const s='قال في البيان: الحمد لله رب العالمين. ثم كلام';
+ const m=locateBayanMatch(s,'ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ')!;
+ assert.equal(m.kind,'full');assert.equal(s.slice(m.start,m.end),'الحمد لله رب العالمين');
+});

@@ -1,7 +1,7 @@
 import {rankSmart} from '../utils/smartTextSearch';
 import {useBackLayer} from '../utils/backNavigation';
 import { useState, type FormEvent } from 'react';
-import { MessageCircle, MessagesSquare, Send, Users, ExternalLink, Home, BookOpen, Activity, Clock, List, Bookmark, Languages, Building2, Settings } from 'lucide-react';
+import { MessageCircle, MessagesSquare, Send, Users, ExternalLink, Home, BookOpen, Activity, Clock, List, Bookmark, Languages, Building2, Settings, Globe, Search, X, Plus, RotateCw } from 'lucide-react';
 
 type Reply = { id: string; author: string; text: string; time: string };
 type Post = {
@@ -212,12 +212,27 @@ const forumLinks = [
 ];
 export function ForumView({oldestFirst=false,onOfflineBayan}:{oldestFirst?:boolean;onOfflineBayan:()=>void}){
  const [development,setDevelopment]=useState(false);
+ const [tabs,setTabs]=useState<{id:string;label:string;url:string}[]>([]),[active,setActive]=useState(''),[embedded,setEmbedded]=useState(false),[webQuery,setWebQuery]=useState(''),[reload,setReload]=useState(0);
+ const current=tabs.find(t=>t.id===active);
+ function openWindow(label:string,url:string){
+  const old=tabs.find(t=>t.url===url);const id=old?.id??crypto.randomUUID();
+  if(!old)setTabs(v=>[...v,{id,label,url}]);setActive(id);setEmbedded(false);
+  const next={...saved,[url]:new Date().toISOString()};setSaved(next);try{localStorage.setItem('qk_forum_recent',JSON.stringify(next))}catch{}
+ }
+ function closeWindow(id:string){const remaining=tabs.filter(t=>t.id!==id);setTabs(remaining);if(active===id){setActive(remaining.at(-1)?.id??'');setEmbedded(false)}}
+ useBackLayer(!!current,45,()=>closeWindow(active));
  useBackLayer(development,40,()=>setDevelopment(false));
  const [saved,setSaved]=useState<Record<string,string>>(()=>{try{return JSON.parse(localStorage.getItem('qk_forum_recent')||'{}')}catch{return {}}});
  if(development)return <section className="forum-actions space-y-3"><button className="noon-action" onClick={()=>setDevelopment(false)}>رجوع إلى المنتدى</button><ForumDevelopment oldestFirst={oldestFirst}/></section>;
  return <section aria-label="المنتدى" className="forum-screen"><div className="forum-cover-wrap"><img src="/assets/forum-cover.webp" alt="غلاف المنتدى المرفق" width={1536} height={459} className="forum-cover" /></div>
  <div className="forum-actions space-y-3">
- <div className="forum-option-grid">{forumLinks.map(([label,url],i)=>{const Icon=forumIcons[i]??Building2;return <a key={url} href={url} target="_blank" rel="noopener noreferrer" onClick={()=>{const next={...saved,[url]:new Date().toISOString()};setSaved(next);try{localStorage.setItem('qk_forum_recent',JSON.stringify(next))}catch{}}} className="noon-action forum-link-pill"><Icon className="forum-option-icon" size={29} aria-hidden="true"/><span>{label}</span><ExternalLink size={15} aria-hidden="true" className="forum-external"/></a>})}</div>
+ <section className="forum-browser-shell" aria-label="نوافذ المواقع">
+  <div className="forum-browser-launch"><button className="noon-action" onClick={()=>openWindow('فيسبوك','https://www.facebook.com/')}><Globe size={18}/>فيسبوك</button><button className="noon-action" onClick={()=>openWindow('غوغل','https://www.google.com/')}><Search size={18}/>غوغل</button><button className="noon-action" onClick={()=>openWindow('المنتدى الرئيسي',forumLinks[0][1])}><BookOpen size={18}/>المنتدى</button></div>
+  <form className="flex gap-2" onSubmit={e=>{e.preventDefault();if(webQuery.trim())openWindow('بحث: '+webQuery.trim(),'https://www.google.com/search?q='+encodeURIComponent(webQuery.trim()))}}><input type="search" className="bayan-input min-w-0 flex-1" aria-label="بحث غوغل" placeholder="ابحث في الويب" value={webQuery} onChange={e=>setWebQuery(e.target.value)}/><button className="noon-action" type="submit" aria-label="تنفيذ بحث غوغل" disabled={!webQuery.trim()}><Search size={18}/></button></form>
+  {!!tabs.length&&<div className="forum-browser-tabs" role="tablist">{tabs.map(t=><div className={'forum-browser-tab '+(active===t.id?'is-active':'')} key={t.id}><button role="tab" aria-selected={active===t.id} onClick={()=>{setActive(t.id);setEmbedded(false)}}>{t.label}</button><button aria-label={'إغلاق نافذة '+t.label} onClick={()=>closeWindow(t.id)}><X size={14}/></button></div>)}</div>}
+  {current&&<div className="space-y-2" role="tabpanel"><div className="forum-browser-address" dir="ltr">{current.url}</div><div className="flex flex-wrap gap-2"><a className="noon-action flex items-center gap-1" href={current.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/>فتح الموقع في المتصفح</a><button className="noon-action" onClick={()=>setEmbedded(v=>!v)}>{embedded?'إخفاء المعاينة':'معاينة داخل النافذة'}</button>{embedded&&<button className="noon-action" aria-label="تحديث النافذة" onClick={()=>setReload(x=>x+1)}><RotateCw size={16}/></button>}</div><p className="text-xs">المواقع الخارجية قد تمنع العرض داخل التطبيقات أو تطلب تسجيل الدخول. افتح الموقع في المتصفح إذا لم تظهر المعاينة. لا يطلب تطبيق القرآن حسابًا.</p>{embedded&&<iframe key={current.id+reload} title={'معاينة '+current.label} src={current.url} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerPolicy="no-referrer" className="forum-browser-frame"/>}</div>}
+ </section>
+ <div className="forum-option-grid">{forumLinks.map(([label,url],i)=>{const Icon=forumIcons[i]??Building2;return <button type="button" key={url} onClick={()=>openWindow(label,url)} className="noon-action forum-link-pill"><Icon className="forum-option-icon" size={29} aria-hidden="true"/><span>{label}</span><ExternalLink size={15} aria-hidden="true" className="forum-external"/></button>})}</div>
  <button className="noon-action forum-link-pill forum-development-entry" onClick={()=>setDevelopment(true)}><Settings size={25}/>تطوير منتدانا</button>
  <details className="forum-recent rounded-xl border border-[#C8A24E]/50 p-3"><summary>آخر الصفحات المفتوحة</summary>{Object.keys(saved).length===0?<p>لم تفتح صفحات بعد.</p>:forumLinks.filter(([,url])=>saved[url]).sort((a,b)=>saved[b[1]].localeCompare(saved[a[1]])).map(([label,url])=><a className="block underline p-2" href={url} target="_blank" rel="noreferrer" key={url}>{label} · {new Date(saved[url]).toLocaleString('ar-SA')}</a>)}<p className="text-sm opacity-75">تُحفظ الروابط محليًا، أما محتوى صفحات المنتدى الخارجية فيعتمد على ذاكرة المتصفح والاتصال.</p><button className="noon-action mt-2" onClick={onOfflineBayan}>قراءة البيان المحمّل دون إنترنت</button></details>
  </div></section>;

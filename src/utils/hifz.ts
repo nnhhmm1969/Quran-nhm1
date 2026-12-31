@@ -43,7 +43,7 @@ export function spokenPrefix(text:string,transcript:string):number{
 
 // Approximate word comparison, not phonetic or tajweed assessment. The Quran
 // string is never mutated. Bound input and compare sequence, including repeats.
-export type RecitationDifference={kind:'match'|'changed'|'missing'|'extra';expected?:string;heard?:string};
+export type RecitationDifference={kind:'match'|'changed'|'missing'|'extra';repeated?:boolean;expected?:string;heard?:string};
 export function compareRecitation(text:string,transcript:string):RecitationDifference[]{
  const expected=tokenizeAyahWords(text).flatMap(t=>speechWords(t.word).map(w=>({normalized:w,label:t.word})));
  const heard=speechWords(transcript);
@@ -60,7 +60,8 @@ export function compareRecitation(text:string,transcript:string):RecitationDiffe
   else if(i&&d[i][j]===d[i-1][j]+1){out.push({kind:'missing',expected:expected[--i].label});}
   else{out.push({kind:'extra',heard:heard[--j]});}
  }
- return out.reverse();
+ const aligned=out.reverse();
+ return aligned.map((r,i)=>r.kind==='extra'&&r.heard&&(aligned[i-1]?.heard===r.heard||aligned[i+1]?.heard===r.heard)?{...r,repeated:true}:r);
 }
 
 // Do not choose the result that most resembles the expected verse. Only the

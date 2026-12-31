@@ -726,6 +726,7 @@ export default function App() {
 
           {activeSection === 'notes' && (
             <NotesView
+              onOpenBayan={openPdfPageInBayan}
               defaultFilter={settings.notesDefaultFilter}
               notes={notes}
               onAddNote={() =>
@@ -759,6 +760,7 @@ export default function App() {
 
           {activeSection === 'ai' && (
             <AiAssistantView
+              verses={verses}
               showSuggestions={settings.aiShowSuggestions}
               connectedEnabled={!!settings.aiUseConnected}
               quranLoaded={quranStatus === 'valid'}

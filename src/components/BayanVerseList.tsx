@@ -18,7 +18,7 @@ function StatementReader({item,number,onBack,query}:{item:ScopedBayanStatement;n
  useEffect(()=>{let alive=true;getBayanCatalog().then(c=>{if(!alive)return;setCatalog(c);const e=findBayanEntry(c,item.year,item.pages[0],item.sourceUrl);if(e)setEntry(e);else setError(true)}).catch(()=>{if(alive)setError(true)});return()=>{alive=false}},[item.year,item.sourceUrl]);
  const update=(f:(p:BayanPersonal)=>BayanPersonal)=>setPersonal(p=>{const next=f(p);savePersonal(next);return next});
  return createPortal(<div dir="rtl" className="qk-bayan-section bayan-portal" role="dialog" aria-modal="true" aria-label={'قراءة البيان '+number}>
- {entry?<BayanStatementReader key={entry.id} entry={entry} entries={catalog} personal={personal} update={update} onBack={onBack} onOpen={setEntry} onAudio={()=>{}} initialMatch={entry.sourceUrl===item.sourceUrl?query:undefined} preferReference={item.match.kind==='named'} initial={{id:entry.id,page:entry.verified?0:Math.max(0,entry.pages.indexOf(item.pages[0])),scroll:0}} onSettings={()=>window.dispatchEvent(new CustomEvent('qk-bayan-reader-settings'))}/>:<><button className="bayan-btn" onClick={onBack}><ArrowRight size={18}/>رجوع</button><p role="status">{error?'لم يُحدد البيان في الفهرس؛ افتح المصدر الأصلي.':'جاري تحميل البيان…'}</p>{error&&item.sourceUrl&&<a href={item.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a>}</>}
+ {entry?<BayanStatementReader key={entry.id} entry={entry} entries={catalog} personal={personal} update={update} onBack={onBack} onOpen={setEntry} onAudio={()=>{}} initialMatch={entry.sourceUrl===item.sourceUrl||entry.pages.includes(item.pages[0])?query:undefined} preferReference={item.match.kind==='named'} initial={{id:entry.id,page:entry.verified?0:Math.max(0,entry.pages.indexOf(item.pages[0])),scroll:0}} onSettings={()=>window.dispatchEvent(new CustomEvent('qk-bayan-reader-settings'))}/>:<><button className="bayan-btn" onClick={onBack}><ArrowRight size={18}/>رجوع</button><p role="status">{error?'لم يُحدد البيان في الفهرس؛ افتح المصدر الأصلي.':'جاري تحميل البيان…'}</p>{error&&item.sourceUrl&&<a href={item.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a>}</>}
  </div>,document.body)
 }
 
@@ -30,7 +30,7 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
  useEffect(()=>{getBayanCatalog().then(c=>setDates(new Map(c.map(e=>[e.sourceUrl,e.date])))).catch(()=>{})},[]);
  const [items,setItems]=useState<ScopedBayanStatement[]>([]),[ready,setReady]=useState(false),[error,setError]=useState(false);
  const [progress,setProgress]=useState({done:0,total:22});
- const [filter,setFilter]=useState(''),[visible,setVisible]=useState(12);
+ const [filter,setFilter]=useState(''),[visible,setVisible]=useState(12),[matchFilter,setMatchFilter]=useState('all');
  const readVisited=()=>Array.from(new Set([...loadLocalJson<string[]>('qk_bayan_read_scope_'+scopeKey,[]),...(query.legacyVerseId?loadLocalJson<string[]>('qk_bayan_read_'+query.legacyVerseId,[]):[])]));
  const [visited,setVisited]=useState<string[]>(readVisited);
  const [last,setLast]=useState<string|null>(null);
@@ -38,7 +38,7 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
  useBackLayer(!!reader,110,()=>setReader(null));
  useEffect(()=>{
   let cancelled=false;let worker:Worker|undefined;
-  setReady(false);setError(false);setItems([]);setFilter('');setVisible(12);setProgress({done:0,total:22});setVisited(readVisited());setLast(null);
+  setReady(false);setError(false);setItems([]);setFilter('');setVisible(12);setMatchFilter('all');setProgress({done:0,total:22});setVisited(readVisited());setLast(null);
   const finish=(result:ScopedBayanStatement[])=>{if(cancelled)return;scopeCache.set(queryKey,result);if(scopeCache.size>8)scopeCache.delete(scopeCache.keys().next().value!);setItems(result);setReady(true);worker?.terminate();};
   const fail=()=>{if(!cancelled){setError(true);setReady(true);}worker?.terminate();};
   const cached=scopeCache.get(queryKey);
@@ -61,15 +61,16 @@ export function BayanVerseList({query}:{query:BayanScopeQuery}){
  function back(){setReader(null);}
  const displayed=useMemo(()=>{
   const q=stripDiacriticsForSearch(filter);
-  const entries=items.map((item,i)=>({item,number:i+1}));
+  const entries=items.map((item,i)=>({item,number:i+1})).filter(({item})=>matchFilter==='all'||item.match.kind===matchFilter);
   return q?rankSmart(entries,filter,({item})=>item.title+' '+item.year):entries;
- },[items,filter]);
+ },[items,filter,matchFilter]);
  if(!ready)return <div className="py-4 text-xs space-y-2" role="status"><p>جاري البحث في البيانات…</p><progress value={progress.done} max={progress.total} className="w-full"/></div>;
  if(error)return <p role="alert" className="py-3 text-xs">تعذّر تحميل الفهرس. نزّل فهارس البيان عند الاتصال بالإنترنت.</p>;
  if(!items.length)return <p className="py-3 text-xs text-center">لا توجد نتائج مطابقة للتحديد الحالي.</p>;
  return <div className="space-y-2">
    <p className="text-xs font-semibold text-[#135D66] dark:text-[#68C7D2]">{query.label} · {toArabicDigits(displayed.length)} نتيجة</p>
 
+   <label className="flex gap-2 items-center text-xs">درجة التطابق<select className="bayan-input" value={matchFilter} onChange={e=>{setMatchFilter(e.target.value);setVisible(12)}}><option value="all">جميع النتائج</option><option value="full">العبارة كاملة</option><option value="partial">عبارة متصلة جزئيًا</option><option value="words">كلمات متفرقة</option><option value="named">ذكر اسم السورة</option></select></label>
    {items.length>15&&<label className="flex items-center gap-1.5 border border-[#C8A24E]/60 rounded-lg px-2 bg-white/80 dark:bg-[#172B2E]"><Search size={14}/><input type="search" aria-label="بحث في البيانات المرتبطة" value={filter} onChange={e=>{setFilter(e.target.value);setVisible(12)}} className="w-full min-w-0 h-9 bg-transparent text-xs outline-none"/></label>}
    {displayed.slice(0,visible).map(({item,number})=>{
     const key=keyOf(item),seen=visited.includes(key);

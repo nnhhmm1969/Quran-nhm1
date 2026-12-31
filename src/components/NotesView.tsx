@@ -1,3 +1,5 @@
+import {ResearchNotebook} from './ResearchNotebook';
+import type {BayanScopeQuery} from '../utils/bayanScopeSearch';
 import { useState } from 'react';
 import {
   NotebookPen,
@@ -14,6 +16,7 @@ import { getSurahMeta } from '../data/mushafMetadata';
 import { toArabicDigits } from '../utils/arabicText';
 
 interface NotesViewProps {
+  onOpenBayan:(id:string,page:number,match:BayanScopeQuery)=>void;
   defaultFilter: 'all' | 'note' | 'recording' | 'reminder';
   notes: NoteItem[];
   onAddNote: () => void;
@@ -57,6 +60,7 @@ function downloadIcsReminder(note: NoteItem) {
 
 export function NotesView({
   defaultFilter,
+  onOpenBayan,
   notes,
   onAddNote,
   onAddRecording,
@@ -64,6 +68,7 @@ export function NotesView({
   onDeleteNote,
   onGoToLocation,
 }: NotesViewProps) {
+  const [researchOpen,setResearchOpen]=useState(false);
   const [filter, setFilter] = useState<'all' | 'note' | 'recording' | 'reminder'>(defaultFilter);
 
   const writtenNotes = notes.filter((n) => n.kind === 'note');
@@ -168,6 +173,7 @@ export function NotesView({
 
   return (
     <section aria-label="الملاحظات والتسجيلات والتذكيرات" className="space-y-5">
+      <details className="bayan-local-card" onToggle={e=>setResearchOpen(e.currentTarget.open)}><summary className="font-bold cursor-pointer">دفتر الباحث — القرآن والبيان</summary>{researchOpen&&<ResearchNotebook notes={notes} onVerse={(surah,ayah)=>onGoToLocation({scope:'ayah',surah,ayah})} onBayan={onOpenBayan}/>}</details>
       <div className="rounded-2xl bg-[#FAF3E1] dark:bg-[#132427] border-2 border-[#C8A24E]/80 p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display-ar font-bold text-2xl flex items-center gap-2.5">

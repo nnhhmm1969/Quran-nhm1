@@ -61,7 +61,11 @@ export interface ReciterConfig {
 }
 
 export type ThemeColors = { text?:string; background?:string; surface?:string; options?:string; accent?:string; border?:string; quran?:string; divine?:string; written?:string; voice?:string; both?:string; paper?:string; ornament?:string; ornamentDetail?:string; surahPanel?:string; verseMarker?:string; selectionHandle?:string; selectionHighlight?:string };
+export type FontScope="home"|"quran"|"mushaf"|"bayan"|"forum"|"notes";
+export type FontChoice="sindhi"|"messiri"|"system"|"amiri"|"noto"|"original";
+export interface FontPreferences {family?:FontChoice; size?:number; weight?:number; lineHeight?:number; color?:string}
 export interface AppSettings {
+  typography?:Partial<Record<FontScope,FontPreferences>>;
   hifzDailyVerses: number;
   hifzDailyMinutes: number;
   hifzFontSize: number;
@@ -154,6 +158,12 @@ export interface BayanForumConfig {
 }
 
 export interface PdfCitationRef {
+  matchText?:string;
+  sourceUrl?: string;
+  statementId?: string;
+  date?: string;
+  titleIsThread?: boolean;
+  dateIsPublication?: boolean;
   pdfId: string;
   title: string;
   pageNumber: number;

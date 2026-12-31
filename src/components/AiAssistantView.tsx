@@ -1,3 +1,8 @@
+import {searchQuranMode} from '../utils/searchEngine';
+import {SURAH_METADATA} from '../data/mushafMetadata';
+import type {QuranVerse} from '../utils/quranParser';
+import type {BayanScopeQuery} from '../utils/bayanScopeSearch';
+import {bayanReference} from '../utils/bayanReader';
 import { searchCorpus } from '../utils/bayanCorpus';
 import { useState,useEffect } from 'react';
 import {loadLocalJson,saveLocalJson} from '../utils/offlineStore';
@@ -40,12 +45,13 @@ interface AiAssistantViewProps {
   showSuggestions: boolean;
   connectedEnabled:boolean;
   quranLoaded: boolean;
+  verses:QuranVerse[];
   fixedPdfCount: number;
   addedPdfCount: number;
   totalIndexedPages: number;
   notes: NoteItem[];
   onGoToVerse: (surah: number, ayah: number) => void;
-  onOpenPdfPage: (pdfId: string, pageNumber: number) => void;
+  onOpenPdfPage: (pdfId: string, pageNumber: number, match?:BayanScopeQuery) => void;
 }
 
 const STARTER_PROMPTS = [
@@ -58,6 +64,7 @@ export function AiAssistantView({
   showSuggestions,
   connectedEnabled,
   quranLoaded,
+  verses,
   fixedPdfCount,
   addedPdfCount,
   totalIndexedPages,
@@ -90,9 +97,9 @@ export function AiAssistantView({
     setLoading(true);
 
     const localAnswer=async(unavailable=false)=>{
+      const verseHits=quranLoaded?searchQuranMode(verses,trimmed,SURAH_METADATA,'smart').slice(0,8):[];
       const localHits=await searchCorpus(trimmed,'smart',6).catch(()=>null);
-      if(localHits===null)throw Error('فهرس البيان المحلي غير متاح. نزّل النصوص والفهارس من إعدادات البيان.');
-      setMessages([...nextHistory,{id:'m_'+Date.now(),role:'model',text:(unavailable?'المساعد المتصل غير متاح الآن. ':'')+(localHits.length?'هذه أقرب المقاطع من ملفات البيان وفق البحث المحلي، وليست إجابة مولّدة.':'لم أعثر على مقطع مطابق في الفهرس المحلي.'),pdfCitations:localHits}]);
+      setMessages([...nextHistory,{id:'m_'+Date.now(),role:'model',text:(unavailable?'المساعد المتصل غير متاح الآن. ':'')+'هذه نتائج البحث المحلي في القرآن والبيان حسب الألفاظ والموضوع، وليست استنباطًا أو إجابة مولّدة. '+(localHits===null?'فهرس البيان غير متاح دون تنزيله.':!localHits.length?'لم أعثر على بيان مطابق.':'')+(!verseHits.length?' لم أعثر على آية مطابقة بالسؤال.':''),verses:verseHits.map(v=>({...v,note:v.reason})),pdfCitations:localHits??[]}]);
     };
     try {
       if(!connectedEnabled||!navigator.onLine){await localAnswer(connectedEnabled);return;}
@@ -339,7 +346,7 @@ export function AiAssistantView({
                   {msg.pdfCitations && msg.pdfCitations.length > 0 && (
                     <div className="mt-3 space-y-2 border-t border-[#C8A24E]/35 pt-3">
                       <div className="text-xs font-bold text-[#135D66] dark:text-[#68C7D2]">
-                        المراجع المستند إليها من ملفات PDF:
+                        المراجع المستند إليها:
                       </div>
                       {msg.pdfCitations.map((cite, cIdx) => (
                         <div
@@ -348,18 +355,19 @@ export function AiAssistantView({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="font-bold">
-                              {cite.title} · صفحة رقم {toArabicDigits(cite.pageNumber)}
+                              {cite.title} · {cite.date??('صفحة رقم '+toArabicDigits(cite.pageNumber))}
                             </span>
                             <button
                               type="button"
-                              onClick={() => onOpenPdfPage(cite.pdfId, cite.pageNumber)}
+                              onClick={() => onOpenPdfPage(cite.pdfId, cite.pageNumber,{text:typeof cite.matchText==='string'?cite.matchText:cite.excerpt.slice(0,240),label:cite.title,search:true,statementId:cite.statementId,sourceUrl:cite.sourceUrl})}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#135D66] text-white font-semibold cursor-pointer"
                             >
                               <FileText className="w-3.5 h-3.5" />
-                              <span>فتح الصفحة رقم ({toArabicDigits(cite.pageNumber)}) للتحقق</span>
+                              <span>{cite.statementId?'فتح البيان للتحقق':'فتح الصفحة رقم ('+toArabicDigits(cite.pageNumber)+') للتحقق'}</span>
                             </button>
                           </div>
-                          <p className="text-xs leading-relaxed text-[#435557] dark:text-[#C5D5D7]">
+                          {cite.sourceUrl&&<a href={cite.sourceUrl} target="_blank" rel="noreferrer" className="text-xs underline">المصدر الأصلي</a>}
+                          <p onCopy={e=>{if(cite.statementId&&cite.sourceUrl){const selection=window.getSelection()?.toString();if(selection){e.preventDefault();e.clipboardData.setData('text/plain',bayanReference(selection,{title:cite.title,date:cite.date??'',sourceUrl:cite.sourceUrl,verified:true,titleIsThread:cite.titleIsThread,dateIsPublication:cite.dateIsPublication}));}}}} className="text-xs leading-relaxed text-[#435557] dark:text-[#C5D5D7]">
                             {cite.excerpt}
                           </p>
                         </div>

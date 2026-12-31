@@ -1,3 +1,4 @@
+import {locateBayanMatch} from './bayanMatchLocation';
 import {createLocalTopicMatcher} from './localTopics';
 import type { BayanPdfSummary, MatchedBayanQuote, PdfCitationRef } from '../types';
 import { normalizeArabicLoose } from './bayanMatcher';
@@ -58,9 +59,10 @@ export async function corpusPage(id:string,page:number,query=''){
 }
 const stop=new Set('ما من في علي الي عن هل كيف اريد اريدني بين لي هذا هذه ذلك هو هي ان الله قال آيه ايه سوره سورة بيان البيان القرآني القران القرآن حق الحق موضوع اذكر اشرح'.split(' ').map(normalizeArabicLoose));
 function terms(q:string){return [...new Set(normalizeArabicLoose(q).split(' ').filter(t=>t.length>2&&!stop.has(t)))];}
-function excerpt(text:string,needles:string[]){
+function excerpt(text:string,needles:string[],phrase?:string){
  const words=Array.from(text.matchAll(/\S+/g));
- let at=words.findIndex(w=>needles.some(t=>normalizeArabicLoose(w[0]).includes(t)));
+ const hit=phrase?locateBayanMatch(text,phrase):undefined;
+ let at=hit?words.findIndex(w=>(w.index??0)+w[0].length>hit.start):words.findIndex(w=>needles.some(t=>normalizeArabicLoose(w[0]).includes(t)));
  if(at<0)at=0;
  const from=words[Math.max(0,at-15)]?.index??0;
  const last=words[Math.min(words.length-1,at+54)];
@@ -75,7 +77,10 @@ export async function searchCorpus(query:string,mode:'literal'|'partial'|'smart'
  const byId=new Map(catalog.filter(e=>e.verified).map(e=>[e.id,e]));
  const byPage=new Map(catalog.filter(e=>e.verified&&e.sourcePage).map(e=>[e.year+':'+e.sourcePage,e]));
  // Exact verse references use the conservative precomputed quote index.
- if(refs?.ayah){const key=String(refs.surah)+':'+String(refs.ayah);return (await quotesForCorpusVerse(key,limit)).flatMap(q=>{const entry=byPage.get(Number(q.pdfId!.replace('bayan-',''))+':'+q.pageNumber);return entry?[{pdfId:q.pdfId!,title:entry.title,pageNumber:entry.sourcePage!,excerpt:q.quoteText,score:q.relevanceScore,refs:[key],sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication}]:[]});}
+ if(refs?.ayah){const key=String(refs.surah)+':'+String(refs.ayah);
+  const quran=await fetch('/preview-data/quran.json').then(r=>r.ok?r.json():null).catch(()=>null);
+  const matchText=quran?.verses?.find((v:{id:string;text:string})=>v.id===key)?.text;
+  return (await quotesForCorpusVerse(key,limit)).flatMap(q=>{const entry=byPage.get(Number(q.pdfId!.replace('bayan-',''))+':'+q.pageNumber);return entry?[{pdfId:q.pdfId!,title:entry.title,pageNumber:entry.sourcePage!,excerpt:matchText?excerpt(q.quoteText,terms(matchText),matchText):q.snippet,matchText,score:q.relevanceScore,refs:[key],sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication}]:[]});}
  const hits:CorpusHit[]=[];const topic=mode==='smart'?createLocalTopicMatcher(query):null;
  for(let k=0;k<docs.length;k++){
   const doc=docs[k]; const pages=await getCorpusPages(doc.year);
@@ -83,7 +88,7 @@ export async function searchCorpus(query:string,mode:'literal'|'partial'|'smart'
    const normalized=normalizeSearchText(p.t);const direct=matcher.matchNormalized(normalized);const related=mode==='smart'&&!direct?topic?.matchNormalized(normalized):undefined;const hit=direct??related;if(!hit||(mode==='literal'&&hit.kind!=='exact')||(mode==='partial'&&hit.kind==='smart'))return;
    const score=hit.score;
    const entry=byId.get(p.id);if(!entry||entry.year!==doc.year||entry.sourcePage!==i+1)return;
-   hits.push({pdfId:doc.id,title:entry.title,pageNumber:entry.sourcePage,excerpt:excerpt(p.t,hit.words.length?hit.words:tokens.length?tokens:[needle]),score,matchText:related?hit.words[0]:hit.words.join(' '),topicWords:related?.words,corrections:hit.corrections,refs:p.r,sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication});
+   hits.push({pdfId:doc.id,title:entry.title,pageNumber:entry.sourcePage,excerpt:excerpt(p.t,hit.words.length?hit.words:tokens.length?tokens:[needle],hit.kind!=='smart'?hit.words.join(' '):undefined),score,matchText:related?hit.words[0]:hit.words.join(' '),topicWords:related?.words,corrections:hit.corrections,refs:p.r,sourceUrl:entry.sourceUrl,statementId:entry.id,date:entry.date,titleIsThread:entry.titleIsThread,dateIsPublication:entry.dateIsPublication});
   });
   hits.sort((a,b)=>b.score-a.score);hits.splice(limit);
   onProgress?.(k+1,docs.length);
