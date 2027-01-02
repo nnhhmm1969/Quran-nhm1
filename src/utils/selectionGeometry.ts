@@ -45,10 +45,15 @@ export function browserCaret(root:HTMLElement,x:number,y:number):{node:Node;offs
  const r=doc.caretRangeFromPoint?.(x,y);if(r&&root.contains(r.startContainer))return {node:r.startContainer,offset:r.startOffset};
  return null;
 }
+/** Restrict handles/hit tests to the live writing viewport after manual zoom. */
+export function clipWordBox(box:WordBox,clip:Pick<WordBox,'left'|'right'|'top'|'bottom'>):WordBox|null{
+ const left=Math.max(box.left,clip.left),right=Math.min(box.right,clip.right),top=Math.max(box.top,clip.top),bottom=Math.min(box.bottom,clip.bottom);
+ return right>left&&bottom>top?{...box,left,right,top,bottom}:null;
+}
 const metricsCache=new Map<string,GlyphRatios>();
 let canvasContext:CanvasRenderingContext2D|null=null;
 export function readWordBoxes(root:HTMLElement):WordBox[]{
- const result:WordBox[]=[];
+ const result:WordBox[]=[];const clips=new Map<HTMLElement,DOMRect>();
  for(const word of root.querySelectorAll<HTMLElement>('[data-quran-word]')){
   const index=Number(word.dataset.quranWord);
   const style=getComputedStyle(word),font=[style.fontStyle,style.fontWeight,style.fontSize,style.fontFamily].join(' '),value=word.textContent??'',key=font+'|'+value;
@@ -61,7 +66,12 @@ export function readWordBoxes(root:HTMLElement):WordBox[]{
   word.style.setProperty('--qk-word-glyph-bottom',(ratios.bottom*100).toFixed(2)+'%');
   // Inline element rects are one rectangle per actual wrapped fragment,
   // even when nested tajweed runs split a single word.
-  for(const rect of Array.from(word.getClientRects()))if(rect.width>.5&&rect.height>.5)result.push({...glyphBand(rect,index,ratios),fontSize:Math.min(parseFloat(style.fontSize)||rect.height,Math.max(5,rect.height*(ratios.bottom-ratios.top)))});
+  const viewport=word.closest<HTMLElement>('[data-qk-fixed-text-scroll]');let clip=viewport?clips.get(viewport):undefined;
+  if(viewport&&!clip){clip=viewport.getBoundingClientRect();clips.set(viewport,clip);}
+  for(const rect of Array.from(word.getClientRects()))if(rect.width>.5&&rect.height>.5){
+   const b={...glyphBand(rect,index,ratios),fontSize:Math.min(parseFloat(style.fontSize)||rect.height,Math.max(5,rect.height*(ratios.bottom-ratios.top)))};
+   const visible=clip?clipWordBox(b,clip):b;if(visible)result.push(visible);
+  }
  }
  return result;
 }

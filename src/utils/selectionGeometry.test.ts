@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {glyphBand,glyphRatios,nearestWord,wordEndpoint,gripOffset,gripTarget,isSelectionTap} from './selectionGeometry';
+import {glyphBand,glyphRatios,nearestWord,wordEndpoint,gripOffset,gripTarget,isSelectionTap,clipWordBox} from './selectionGeometry';
 import {selectionPageEdges} from './selectionPage';
 import {initialTextWord,nearestBoundary} from './bayanSelection';
 test('actual glyphs are highlighted rather than the full tall Arabic line box',()=>{
@@ -28,3 +28,5 @@ test('Bayan word boundary preserves Arabic vowel marks and offsets in long docum
  const start=text.indexOf(word),r=initialTextWord(text,start+4)!;assert.equal(text.slice(r.anchor,r.end),word);assert.equal(r.anchor,start);
  assert.equal(nearestBoundary([0,2,4,7],3),2);assert.equal(nearestBoundary([0,2,4,7],6),7);
 });
+
+test('scrolling a zoomed text pane cannot expose selection handles through the ornament',()=>{const box={index:1,left:10,right:30,top:10,bottom:40};assert.deepEqual(clipWordBox(box,{left:0,right:25,top:20,bottom:60}),{index:1,left:10,right:25,top:20,bottom:40});assert.equal(clipWordBox(box,{left:0,right:25,top:50,bottom:60}),null);});

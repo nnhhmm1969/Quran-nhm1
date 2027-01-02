@@ -19,4 +19,4 @@ test('paper leaves room for navigation, controls, and safe reading minimum',()=>
  assert.ok(bayanFittedPaperHeight(740,54,48,0)>bayanFittedPaperHeight(740,54,48,57));
 });
 
-test("Bayan reader can shrink to 25 percent with bounded integer scaling",()=>{assert.equal(clampBayanSize(1),25);assert.equal(clampBayanSize(25),25);assert.equal(clampBayanSize(43.4),43);assert.equal(clampBayanSize(999),170);assert.equal(clampBayanSize(NaN),82)});
+test("Bayan reader accepts fine fractional values inside expanded bounds",()=>{assert.equal(clampBayanSize(1),10);assert.equal(clampBayanSize(25),25);assert.equal(clampBayanSize(43.4),43.4);assert.equal(clampBayanSize(999),250);assert.equal(clampBayanSize(NaN),82)});

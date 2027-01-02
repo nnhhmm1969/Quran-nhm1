@@ -1,3 +1,4 @@
+import {boundedFontSize} from './fontSizing';
 /** Column geometry is measured only after a layout change, not a page turn.
  * CSS pixels are local to the reading surface (including its own zoom). */
 export type BayanPageGeometry={width:number;pages:number};
@@ -15,6 +16,6 @@ export function bayanFittedPaperHeight(viewport:number,toolbar:number,pager:numb
 }
 
 /** The reader uses the same bounds for its slider, buttons and pinch gesture. */
-export const BAYAN_MIN_SIZE=25;
-export const BAYAN_MAX_SIZE=170;
-export function clampBayanSize(size:number){return Number.isFinite(size)?Math.max(BAYAN_MIN_SIZE,Math.min(BAYAN_MAX_SIZE,Math.round(size))):82;}
+export const BAYAN_MIN_SIZE=10;
+export const BAYAN_MAX_SIZE=250;
+export function clampBayanSize(size:number){return boundedFontSize(size,BAYAN_MIN_SIZE,BAYAN_MAX_SIZE,82);}

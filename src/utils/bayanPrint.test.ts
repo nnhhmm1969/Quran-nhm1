@@ -18,3 +18,13 @@ test('A4 compact print keeps original text, exact references and escapes untrust
  assert.throws(()=>createBayanPrintHtml([{entry:{...entry,sourceUrl:'javascript:evil'},text:'نص'}],'جزء',defaultPrintPreferences));
  assert.throws(()=>createBayanPrintHtml([{entry,text:''}],'جزء',defaultPrintPreferences));
 });
+
+test('formatting changes only CSS, not even one character of the source body',()=>{
+ const text='بِسْمِ ٱللَّهِ — نصّ البيان  ۞\nسطر ثانٍ  & < >\n';
+ for(const size of [.5,6.125,11,45.75,144]){
+  const html=createBayanPrintHtml([{entry,text}],'جزء ١',{...defaultPrintPreferences,fontSize:size});
+  const body=html.match(/<div class="body">([\s\S]*?)<\/div>/)?.[1];
+  assert.equal(body?.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'),text);
+  assert.match(html,new RegExp('font-size:'+String(Math.round(size*100)/100).replace('.','\\.')+'pt'));
+ }
+});

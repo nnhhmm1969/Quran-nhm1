@@ -1,3 +1,4 @@
+import {PRINT_MIN_PT,PRINT_MAX_PT,boundedFontSize} from './fontSizing';
 import type {BayanEntry} from './bayanReader';
 import {toArabicDigits} from './arabicText';
 
@@ -24,7 +25,7 @@ export function createBayanPrintHtml(statements:readonly PrintStatement[],headin
  if(!statements.length)throw Error('لا توجد بيانات للطباعة.');
  if(statements.some(({entry,text})=>!entry.verified||!text.trim()||!safePrintSource(entry.sourceUrl)))throw Error('تعذر تجهيز بيان كامل موثّق؛ لم تُنشأ نسخة ناقصة.');
  const bounded=(n:number,min:number,max:number,fallback:number)=>Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;
- const size=bounded(prefs.fontSize,6,24,11),margin=bounded(prefs.margin,5,20,8),leading=bounded(prefs.lineHeight,1.05,2,1.3),columns=prefs.columns===2?2:1;
+ const size=boundedFontSize(prefs.fontSize,PRINT_MIN_PT,PRINT_MAX_PT,11),margin=bounded(prefs.margin,5,20,8),leading=bounded(prefs.lineHeight,1.05,2,1.3),columns=prefs.columns===2?2:1;
  // The printable text is the original stored source, not a summary or edited quotation.
  // Titles, exact dates and direct URLs are separate from the body. No forced page
  // break between statements; the print engine fills each A4 page naturally.
@@ -34,6 +35,6 @@ export function createBayanPrintHtml(statements:readonly PrintStatement[],headin
  *{box-sizing:border-box}html{color:#000;background:#fff;font-family:"Noto Naskh Arabic","Traditional Arabic","Times New Roman",serif}body{margin:0;font-size:${size}pt;line-height:${leading};direction:rtl}
  header{padding:0 0 3mm;border-bottom:1px solid #000;margin:0 0 3mm}h1{margin:0;font-size:1.4em}header p{margin:0;font-size:.9em}
  main{column-count:${columns};column-gap:5mm;column-fill:auto}article{margin:0 0 2.5mm;overflow-wrap:anywhere}h2{font-size:1.08em;margin:0 0 1mm;break-after:avoid;page-break-after:avoid}p{margin:0}.meta,.ref{font-size:.78em;line-height:1.25;break-inside:avoid}.meta{margin-bottom:1mm}.body{white-space:pre-wrap;text-align:justify;orphans:2;widows:2}.ref{border-bottom:1px solid #777;margin-top:1mm;padding-bottom:2mm;overflow-wrap:anywhere}a{color:#000;text-decoration:underline}
- @media screen{body{max-width:210mm;margin:12px auto;padding:${margin}mm;box-shadow:0 0 6px #ccc}main{column-fill:balance}}
+ @media screen{body{width:210mm;min-height:297mm;margin:0 auto;padding:${margin}mm;box-shadow:0 0 6px #ccc}main{column-fill:balance}}
  </style></head><body><header><h1>${escape(heading)}</h1><p>${toArabicDigits(statements.length)} بيان · النصوص من المصدر مع المراجع المباشرة</p></header><main>${content}</main></body></html>`;
 }

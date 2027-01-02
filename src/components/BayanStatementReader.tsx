@@ -1,3 +1,4 @@
+import {ReadingSizeControl} from './ReadingSizeControl';
 import {chronology} from '../utils/bayanChronology';
 import {saveResearchClip} from '../utils/researchNotebook';
 import {rankSmart} from '../utils/smartTextSearch';
@@ -35,7 +36,7 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
  const applyPage=(n:number)=>{requestedPage.current=n;const g=geometry.current,el=article.current;if(el&&g){const {left}=bayanPagePosition(g,n);el.scrollLeft=left;}};
  const changePage=(n:number)=>{applyPage(n);setPage(n);};
  const changePrefs=(p:Partial<Prefs>)=>{if((p.size!==undefined||p.auto!==undefined||p.continuous!==undefined)&&article.current&&anchor.current===undefined)anchor.current=captureBayanOffset(article.current);setPrefs(v=>{const n={...v,...p};n.size=clampBayanSize(n.size);saveLocalJson('qk_bayan_reader_prefs',n);return n});};
- const scrollHost=()=>document.querySelector('.bayan-portal') as HTMLElement|null;
+ const scrollHost=()=>!visual&&prefs.continuous?article.current:document.querySelector('.bayan-portal') as HTMLElement|null;
  const scrollTo=(top:number)=>{const host=scrollHost();if(host)host.scrollTop=top;else window.scrollTo({top,behavior:'instant'})};
  const bookmark=(notify=true)=>{const resume={id:entry.id,page:at,scroll:scrollHost()?.scrollTop??window.scrollY,quote:quote.current||undefined,textOffset:article.current?captureBayanOffset(article.current):undefined,visual};update(p=>({...p,resume}));if(notify)setStatus('حُفظ موضع القراءة على هذا الجهاز.');};
  useEffect(()=>{let cancelled=false;setLoading(true);Promise.all([getBayanSource(entry),getBayanImageMap()]).then(([source,images])=>{if(!cancelled){setMarkup(renderBayanMarkup(source.html,images,entry.title));setChunks([source.t]);setLoading(false)}}).catch(()=>{if(!cancelled){setStatus('تعذر تحميل النص من المصدر. يمكنك معاينة PDF الأصلي.');setLoading(false);setVisual(true);}});update(p=>({...p,history:[entry.id,...p.history.filter(id=>id!==entry.id)].slice(0,300)}));return()=>{cancelled=true;};},[entry.id]);
@@ -57,7 +58,7 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
  const selectedText=selection||chunks.join(entry.verified?'':'\n\n');
  // Fit the paper into the *actual* visible viewport. This does not depend on page index.
  useLayoutEffect(()=>{
-  const root=reader.current;if(!root||!paged||!prefs.auto)return;
+  const root=reader.current;if(!root||visual||!prefs.auto)return;
   const paper=root.querySelector<HTMLElement>('.bayan-paper'),tools=root.querySelector<HTMLElement>('.bayan-reader-tools'),pager=root.querySelector<HTMLElement>('.bayan-pagination'),head=root.querySelector<HTMLElement>('.bayan-running-head');
   const bottom=full||root.closest('.bayan-portal')?null:document.querySelector<HTMLElement>('.noon-bottom');
   let raf=0,last=0;
@@ -72,7 +73,7 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
   measure();const observer=new ResizeObserver(schedule);if(tools)observer.observe(tools);if(pager)observer.observe(pager);if(head)observer.observe(head);if(bottom)observer.observe(bottom);observer.observe(root);
   window.addEventListener('resize',schedule);window.visualViewport?.addEventListener('resize',schedule);
   return()=>{observer.disconnect();window.removeEventListener('resize',schedule);window.visualViewport?.removeEventListener('resize',schedule);cancelAnimationFrame(raf);};
- },[paged,prefs.auto,full,loading]);
+ },[paged,visual,prefs.auto,full,loading]);
  // Cache layout geometry. A turn only sets scrollLeft on the existing, unchanged DOM.
  useLayoutEffect(()=>{
   const el=article.current;if(!el||!paged||loading)return;
@@ -136,9 +137,15 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
   draw();return()=>{css.highlights?.delete('bayan-source-search');overlay.remove();observer.disconnect();window.removeEventListener('resize',refresh);window.removeEventListener('scroll',refresh,true);cancelAnimationFrame(frame);cancelAnimationFrame(second);jumpAgain.current=null;};
  },[markup,query,entry.id,personal.highlights,visual,paged,loading,prefs.size]);
  // Reuse the identical React element/HTML object across navigation, menus, and status updates.
- const sourceSheet=useMemo(()=> <div key={'reflow-'+prefs.size+'-'+paged} ref={article} className={'bayan-source-body '+(paged?'bayan-source-pages ':'')+(selectionEngine.custom?'qk-bayan-selectable':'')} style={{'--bayan-reading-scale':`calc(${prefs.size/100} * var(--qk-bayan-scale,1))`} as React.CSSProperties} dangerouslySetInnerHTML={{__html:markup}}/>,[markup,paged,prefs.size,selectionEngine.custom]);
+ useLayoutEffect(()=>{
+  if(visual||paged||loading||anchor.current===undefined||!article.current)return;
+  const el=article.current,offset=anchor.current;anchor.current=undefined;
+  const r=bayanTextRange(el,offset,offset+1);
+  if(r){const box=r.getBoundingClientRect();el.scrollTop+=box.top-el.getBoundingClientRect().top-10;}
+ },[markup,paged,visual,prefs.size,loading,full]);
+ const sourceSheet=useMemo(()=> <div key={'reflow-'+paged} ref={article} className={'bayan-source-body '+(paged?'bayan-source-pages ':'')+(selectionEngine.custom?'qk-bayan-selectable':'')} style={{'--bayan-reading-scale':`calc(${prefs.size/100} * var(--qk-bayan-scale,1))`} as React.CSSProperties} dangerouslySetInnerHTML={{__html:markup}}/>,[markup,paged,prefs.size,selectionEngine.custom]);
  const sheet=visual?<BayanOriginalPage url={bayanPdfUrl(entry)} page={originalPages[at]??1}/>:sourceSheet;
- return <section ref={reader} dir="rtl" tabIndex={0} onKeyDown={e=>{if((e.target as HTMLElement).closest("input,textarea,select,button,a")||(!visual&&prefs.continuous))return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();go(at+(e.key==="ArrowLeft"?1:-1));}}} aria-label="قارئ البيان" style={{'--bayan-paper-tone':prefs.paper} as React.CSSProperties} className={'bayan-reader '+(paged?'bayan-reader-paged ':'')+(prefs.auto?'bayan-reader-fit ':'')+(full?'bayan-full ':'')+(prefs.night?'bayan-night':'')}>
+ return <section ref={reader} dir="rtl" tabIndex={0} onKeyDown={e=>{if((e.target as HTMLElement).closest("input,textarea,select,button,a")||(!visual&&prefs.continuous))return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();go(at+(e.key==="ArrowLeft"?1:-1));}}} aria-label="قارئ البيان" style={{'--bayan-paper-tone':prefs.paper} as React.CSSProperties} className={'bayan-reader '+(paged?'bayan-reader-paged ':!visual?'bayan-reader-continuous ':'')+(prefs.auto?'bayan-reader-fit ':'')+(full?'bayan-full ':'')+(prefs.night?'bayan-night':'')}>
   {full&&<button className="bayan-full-exit" aria-label="إنهاء ملء الشاشة" onClick={()=>{if(article.current)anchor.current=captureBayanOffset(article.current);setFull(false)}}><Minimize size={19}/></button>}
   <div className="bayan-reader-tools"><button aria-label="رجوع" className="bayan-float back" onClick={()=>{bookmark(false);onBack()}}><ArrowRight/></button><label className="bayan-search-field"><Search size={17}/><input type="search" aria-label="البحث" value={query} onChange={e=>{setQuery(e.target.value);if(visual)setVisual(false)}}/></label><button className="bayan-float menu" aria-label="خيارات القراءة" aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><MoreVertical/></button></div>
   {menu&&<div className="bayan-menu" role="menu">
@@ -154,7 +161,7 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
    <button onClick={()=>{setScrolling(!scrolling);setMenu(false)}}>{scrolling?'إيقاف التمرير':'التمرير التلقائي'}</button>
    <button onClick={()=>changePrefs({night:!prefs.night})}>{prefs.night?'الوضع النهاري':'الوضع الليلي'}</button>
    <button onClick={()=>changePrefs({auto:!prefs.auto})}>{prefs.auto?'التحجيم اليدوي':'ملاءمة الشاشة تلقائيًا'}</button>
-   <label>حجم الخط {prefs.size}٪ <input type="range" min={BAYAN_MIN_SIZE} max={BAYAN_MAX_SIZE} step="1" value={prefs.size} onChange={e=>changePrefs({size:+e.target.value})}/></label><label>لون الورقة <input type="color" value={prefs.paper} onChange={e=>changePrefs({paper:e.target.value})}/></label><button onClick={()=>changePrefs({size:82,paper:"#f9f1dd",auto:true})}>استعادة حجم الورقة ولونها</button>
+   <div className="bayan-size-controls"><ReadingSizeControl label="حجم خط البيان (٪)" min={BAYAN_MIN_SIZE} max={BAYAN_MAX_SIZE} step={.25} slider unit="٪" size={prefs.size} onChange={size=>changePrefs({size})}/></div><label>لون الورقة <input type="color" value={prefs.paper} onChange={e=>changePrefs({paper:e.target.value})}/></label><button onClick={()=>changePrefs({size:82,paper:"#f9f1dd",auto:true})}>استعادة حجم الورقة ولونها</button>
    <button onClick={()=>{setMenu(false);onSettings()}}>إعدادات البيان</button>
    <button onClick={()=>void startRecord()}><Mic size={18}/>تسجيل صوتي</button>
    <button onClick={()=>file.current?.click()}><Music size={18}/>إضافة ملف صوتي</button>
@@ -180,7 +187,7 @@ export function BayanStatementReader({entry,entries,personal,update,onBack,onOpe
     <button onClick={addLink}><Link2 size={17}/>إضافة رابط</button><button onClick={()=>setConfirmShort(selection)}>نسخ بالتاريخ فقط</button><button onClick={()=>{if(saveResearchClip({kind:'bayan',statementId:entry.id,year:entry.year,page:entry.sourcePage??entry.pages[0],sourceUrl:entry.sourceUrl,date:entry.date,title:entry.title,quote:selection}))setStatus('حُفظ الاقتباس في دفتر الباحث.')}}><NotebookPen size={17}/>إضافة إلى دفتر الباحث</button><button onClick={mark}><Highlighter size={17}/>تمييز</button><button onClick={note}><NotebookPen size={17}/>ملاحظة</button><button onClick={()=>void share()}><Share2 size={17}/>مشاركة</button>
   </div>}
   {(visual||!prefs.continuous)&&count>0&&<div className="bayan-pagination"><button className="bayan-btn" disabled={at===0} onClick={()=>go(at-1)}><ChevronRight size={18}/>السابق</button><div className="bayan-page-info"><span dir="rtl">{toArabicDigits(at+1)} / {toArabicDigits(count)}</span>{!visual&&<div className="bayan-zoom-step" dir="ltr"><button type="button" aria-label="تصغير خط البيان" disabled={prefs.size<=BAYAN_MIN_SIZE} onClick={()=>changePrefs({size:clampBayanSize(prefs.size-4)})}>−</button><span>{toArabicDigits(prefs.size)}٪</span><button type="button" aria-label="تكبير خط البيان" disabled={prefs.size>=BAYAN_MAX_SIZE} onClick={()=>changePrefs({size:clampBayanSize(prefs.size+4)})}>+</button></div>}{!visual&&<a href={entry.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a>}</div><button className="bayan-btn" disabled={at===count-1} onClick={()=>go(at+1)}>التالي<ChevronLeft size={18}/></button></div>}
-  {!visual&&prefs.continuous&&<div className="bayan-source-link"><a href={entry.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a></div>}
+  {!visual&&prefs.continuous&&<div className="bayan-source-link"><div className="bayan-zoom-step" dir="ltr"><button type="button" aria-label="تصغير خط البيان" disabled={prefs.size<=BAYAN_MIN_SIZE} onClick={()=>changePrefs({size:clampBayanSize(prefs.size-4)})}>−</button><span>{toArabicDigits(prefs.size)}٪</span><button type="button" aria-label="تكبير خط البيان" disabled={prefs.size>=BAYAN_MAX_SIZE} onClick={()=>changePrefs({size:clampBayanSize(prefs.size+4)})}>+</button></div><a href={entry.sourceUrl} target="_blank" rel="noreferrer">المصدر الأصلي</a></div>}
   <div className="bayan-index-bottom"><label>فهرس بيانات العام<select value={entry.id} onChange={e=>{const v=entries.find(x=>x.id===e.target.value);if(v)onOpen(v)}}>{yearOptions}</select></label><button className="bayan-btn" onClick={onBack}>الفهرس الكامل</button></div>
   {(personal.links[entry.id]?.length>0||personal.notes[entry.id]?.length>0)&&<section className="bayan-personal-extras">{personal.links[entry.id]?.map(l=><a key={l} href={l} target="_blank" rel="noreferrer">{l}</a>)}{personal.notes[entry.id]?.map((n,i)=><p key={i}>{n.text}<small>{n.quote}</small></p>)}</section>}
   <details className="bayan-personal-extras" onToggle={e=>setShowRelated(e.currentTarget.open)}><summary>بيانات أخرى مرتبطة بعنوان هذا البيان</summary>{related.map(e=><button className="bayan-row" key={e.id} onClick={()=>onOpen(e)}>{e.title}<small>{e.date}</small></button>)}</details>

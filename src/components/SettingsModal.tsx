@@ -166,8 +166,8 @@ export function SettingsModal({verses,approvedVerses,editions,editionId,onSelect
             <Toggle label="حركة تقليب الورقة" checked={settings.pageTurnAnimation!==false} onChange={pageTurnAnimation=>onUpdateSettings({pageTurnAnimation})}/>
           <Toggle label="ألوان التجويد" checked={settings.showTajweed!==false} onChange={showTajweed=>onUpdateSettings({showTajweed})}/>
           <Toggle label="عرض صفحتين" checked={settings.digitalTwoPages} onChange={digitalTwoPages=>onUpdateSettings({digitalTwoPages})}/>
-          <ReadingSizeControl size={settings.fontSize} onChange={fontSize=>onUpdateSettings({fontSize,autoFit:false})} label="حجم خط الصفحة الواحدة (بكسل)"/>
-          <ReadingSizeControl size={settings.digitalSpreadSize} onChange={digitalSpreadSize=>onUpdateSettings({digitalSpreadSize,autoFit:false})} label="حجم خط الصفحتين (بكسل)"/>
+          <ReadingSizeControl size={settings.fontSize} onChange={fontSize=>onUpdateSettings({fontSize,autoFit:false})} label="حجم خط الصفحة الواحدة (بكسل)" min={1} max={144} step={.25} slider/>
+          <ReadingSizeControl size={settings.digitalSpreadSize} onChange={digitalSpreadSize=>onUpdateSettings({digitalSpreadSize,autoFit:false})} label="حجم خط الصفحتين (بكسل)" min={1} max={144} step={.25} slider/>
         </Category>}
         {scope==='mushaf'&&<>
           <Category title="عرض المصحف وتكبيره" expanded>
@@ -175,8 +175,8 @@ export function SettingsModal({verses,approvedVerses,editions,editionId,onSelect
             <Toggle label="حركة تقليب الورقة" checked={settings.pageTurnAnimation!==false} onChange={pageTurnAnimation=>onUpdateSettings({pageTurnAnimation})}/>
             <Toggle label="ألوان التجويد" checked={settings.showTajweed!==false} onChange={showTajweed=>onUpdateSettings({showTajweed})}/>
             <Toggle label="عرض صفحتين متقابلتين" checked={settings.mushafTwoPages} onChange={mushafTwoPages=>onUpdateSettings({mushafTwoPages})}/>
-            <ReadingSizeControl size={settings.mushafFontSize} onChange={mushafFontSize=>onUpdateSettings({mushafFontSize,autoFit:false})} label="تكبير المصحف (صفحة؛ 16 = 100٪)"/>
-            <ReadingSizeControl size={settings.mushafSpreadSize} onChange={mushafSpreadSize=>onUpdateSettings({mushafSpreadSize,autoFit:false})} label="تكبير المصحف (صفحتان؛ 10 = 100٪)"/>
+            <ReadingSizeControl size={settings.mushafFontSize} onChange={mushafFontSize=>onUpdateSettings({mushafFontSize,autoFit:false})} label="حجم النص داخل الإطار (صفحة؛ ١٦ = ١٠٠٪)" min={1.6} max={96} step={.25} slider/>
+            <ReadingSizeControl size={settings.mushafSpreadSize} onChange={mushafSpreadSize=>onUpdateSettings({mushafSpreadSize,autoFit:false})} label="حجم النص داخل الإطار (صفحتان؛ ١٠ = ١٠٠٪)" min={1} max={60} step={.25} slider/>
           </Category>
           <Category title="ورقة المصحف والنقش" expanded>
             <label className="block">نقش إطار المصحف
